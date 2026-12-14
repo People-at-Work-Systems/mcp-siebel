@@ -10,36 +10,38 @@ partial work lands there · **–** not planned · blank = not yet slotted.
 
 ## Feature × release matrix
 
-| Feature | 0.2.2 | 0.3.0 | 0.4.0 | 0.5.0 | 0.6.0 | Future |
-|---|:--:|:--:|:--:|:--:|:--:|:--:|
-| **Tool-set gaps** | | | | | | |
-| Attachment download | ✓ | | | | | |
-| "Scroll all" cursor helper | ✓ | | | | | |
-| Repository discovery (REST-enabled BO/BC) | ✓ | | | | | |
-| Batch / multi-BC tool | | | | | | ● |
-| **CLI & operability** | | | | | | |
-| `--list-tools` | | ● | | | | |
-| `--check-config` | | ● | | | | |
-| `--validate-spec <file>` | | ● | | | | |
-| `/ready` vs `/health` split | | ● | | | | |
-| Structured, documented log format | | ● | | | | |
-| **Publishing** | | | | | | |
-| PyPI publish (first `v*` tag → workflow) | | ● | | | | |
-| Published container image | | ● | | | | |
-| **Extensibility** | | | | | | |
-| External tool specs | | | ● | | | |
-| Embedding guide | | | ● | ○ | | |
-| **Identity seams** | | | | | | |
-| Pluggable auth hook | | | | ● | | |
-| Gateway / SSO header passthrough | | | | ● | | |
-| **MCP surface & observability** | | | | | | |
-| MCP `resources` | | | | | ● | |
-| MCP `prompts` | | | | | ● | |
-| OpenTelemetry tracing | | | | | ● | |
-| **Host responsibility (out of scope)** | | | | | | |
-| Redis `SessionStore` | | | | | | – |
-| Per-key scopes and rate limits | | | | | | – |
-| Multi-tenancy | | | | | | – |
+| Feature | 0.2.2 | 0.2.3 | 0.3.0 | 0.4.0 | 0.5.0 | 0.6.0 | Future |
+|---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| **Tool-set gaps** | | | | | | | |
+| Attachment download | ✓ | | | | | | |
+| "Scroll all" cursor helper | ✓ | | | | | | |
+| Repository discovery (REST-enabled BO/BC) | ✓ | | | | | | |
+| Employee responsibilities lookup | | ● | | | | | |
+| Batch / multi-BC tool | | | | | | | ● |
+| **CLI & operability** | | | | | | | |
+| `--list-tools` | | | ● | | | | |
+| `--check-config` | | | ● | | | | |
+| `--validate-spec <file>` | | | ● | | | | |
+| `/ready` vs `/health` split | | | ● | | | | |
+| Structured, documented log format | | | ● | | | | |
+| **Publishing** | | | | | | | |
+| PyPI publish (first `v*` tag → workflow) | | | ● | | | | |
+| Published container image | | | ● | | | | |
+| **Extensibility** | | | | | | | |
+| External tool specs | | | | ● | | | |
+| Embedding guide | | | | ● | ○ | | |
+| **Identity seams** | | | | | | | |
+| Pluggable auth hook | | | | | ● | | |
+| Gateway / SSO header passthrough | | | | | ● | | |
+| OAuth2 / Keycloak (Siebel-side auth) | | ● | | | | | |
+| **MCP surface & observability** | | | | | | | |
+| MCP `resources` | | | | | | ● | |
+| MCP `prompts` | | | | | | ● | |
+| OpenTelemetry tracing | | | | | | ● | |
+| **Host responsibility (out of scope)** | | | | | | | |
+| Redis `SessionStore` | | | | | | | – |
+| Per-key scopes and rate limits | | | | | | | – |
+| Multi-tenancy | | | | | | | – |
 
 ## 0.2.2 — Tool-set gaps
 
@@ -55,6 +57,32 @@ partial work lands there · **–** not planned · blank = not yet slotted.
 - **Repository discovery (REST-enabled BO/BC)** — builds on
   `list_business_objects` and `describe_repository`, so clients can find what
   is actually exposed.
+
+## 0.2.3 — Employee responsibilities & OAuth2
+
+**Theme:** extend the identity story — look up what a Siebel employee may do,
+and move Siebel-side authentication to OAuth2 with Keycloak.
+
+- **Employee responsibilities lookup** — a new `get_employee_responsibilities`
+  tool (read-only, `enabled: true`) taking a `login` name. It chains two REST
+  calls: first
+  `GET /data/Employee ERM/Employee?ViewMode=Organization&fields=Id,Login Name&searchspec=([Login Name] = '<login>')`
+  (a 404 becomes a "user not found" error), then
+  `GET /data/Employee ERM/Employee/<id>/Responsibility?ViewMode=Organization&fields=Name`
+  returning the responsibility names. First multi-call `python`-kind handler;
+  `ViewMode=Organization` is new surface — `_query_params` in `siebel_client.py`
+  never sends it today, so the handler adds it or the query-param plumbing gains
+  a `view_mode` argument.
+- **OAuth2 authentication with Siebel (Keycloak)** — a full server-side OAuth2
+  flow: the server obtains/validates tokens from a Keycloak realm and uses them
+  for Siebel REST calls. Three grants — client credentials (machine-to-machine),
+  authorization code + PKCE (interactive user login), and token passthrough
+  (`authenticate` accepts an access token instead of a password) — with token
+  introspection at the IdP before a session is bound. Reintroduces the
+  `oauth_client_id` / `oauth_client_secret` / `keycloak_token_url` settings
+  (removed as never-read stubs in 0.2.1) and adds an OAuth2 mode to
+  `SiebelClient` beside the existing `sso` mode. The MCP-transport guard stays
+  `MCP_API_TOKEN`; caller-facing identity seams remain a 0.5.0 concern.
 
 ## 0.3.0 — CLI, operability & publishing
 
@@ -99,11 +127,13 @@ management. Siebel keeps enforcing what each user may see, as it does today.
   incoming request and returns a caller identity or rejects the request. The
   default stays today's `MCP_API_TOKEN` check. A host such as UnifiedCRM or a
   gateway supplies its own callable. This is the only auth extension point;
-  API keys, tenants and OAuth are deliberately left to the host.
+  API keys and tenants are deliberately left to the host; Siebel-facing
+  OAuth2 lands in 0.2.3.
 - **Gateway / SSO header passthrough** — accept an identity already resolved
   upstream (for example a username set by an SSO gateway) instead of requiring
-  username and password through `authenticate`. The server does no IdP or
-  token handling itself. It is the first implementation built on the auth hook.
+  username and password through `authenticate`. The server does no caller-facing
+  IdP or token handling itself (Siebel-facing OAuth2 is 0.2.3). It is the first
+  implementation built on the auth hook.
 - **Embedding guide update** — add the auth section: how to plug in a hook and
   how to run behind a gateway.
 
