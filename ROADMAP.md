@@ -33,8 +33,7 @@ partial work lands there · **–** not planned · blank = not yet slotted.
 | **Identity seams** | | | | | | | |
 | Pluggable auth hook | | | | | ● | | |
 | Gateway / trusted upstream identity | | | | | ● | | |
-| Keycloak client credentials for classic Siebel REST (service account) | | ● | | | | | |
-| Delegated Siebel user sign-in (authorization code + PKCE, subject to demand) | | | | | | | ● |
+| Delegated Siebel user sign-in (authorization code + PKCE) | | ● | | | | | |
 | **MCP surface & observability** | | | | | | | |
 | MCP `resources` | | | | | | ● | |
 | MCP `prompts` | | | | | | ● | |
@@ -59,45 +58,52 @@ partial work lands there · **–** not planned · blank = not yet slotted.
   `list_business_objects` and `describe_repository`, so clients can find what
   is actually exposed.
 
-## 0.2.3 — Keycloak service account and employee responsibility lookup
+## 0.2.3 — Keycloak per-user sign-in and employee responsibility lookup
 
 **Goal.** Demonstrate one read-only business use case against the classic
-Siebel REST API using a technical Siebel identity. Every downstream request in
-this mode runs with that account's visibility.
+Siebel REST API with each user working under their personal Siebel visibility.
+Every downstream request in a session runs with the signed-in user's
+visibility.
 
-- **Outbound OAuth 2.0 client credentials.** The server obtains a short-lived
-  access token from the configured Keycloak realm and sends it to the
-  configured Siebel REST endpoint. The client secret and access token stay on
-  the server. Obtain a new token before expiry. Bind a session only after a
-  protected Siebel read succeeds. Keep the existing Siebel session-token
-  mechanism distinct. Document the identity boundary of the existing
-  SSO-header mode.
+- **Delegated OAuth 2.0 user sign-in (authorization code + PKCE).** The
+  server initiates the sign-in at the configured Keycloak realm; the user
+  authenticates in the browser and the redirect returns to the server. Both
+  transports use the same flow: the stdio transport spins up a temporary
+  loopback listener for the `localhost` callback, the HTTP transport uses its
+  configured redirect URI. The access token stays on the server. Obtain a
+  new token before expiry. Bind a session only after a protected Siebel read
+  succeeds. Keep the existing Siebel session-token mechanism and the existing
+  SSO-header mode distinct, and document their identity boundaries. An
+  access token passed as a tool argument is not a foreseen fallback — the
+  OAuth term "grant" does not describe handing over an existing token.
 - **Deployment requirements.** Configure
   [OAuth for REST Inbound](https://docs.oracle.com/en/applications/siebel/siebel-crm/26.10/szsec/c-Using-OAuth-with-REST-Inbound-Web-Services.html)
   on the target Siebel Application Interface, the required SSO settings on the
   Object Manager and security adapter, the trust chain and the mapping from
-  the introspected identity to the intended technical Siebel login. The
-  classic Siebel endpoint performs introspection in Oracle's documented
-  configuration. The HTTP transport token guards entry to the MCP service.
-  Individual end-user delegation is a separate capability.
+  the introspected user identity to the corresponding Siebel login — one
+  Siebel user per Keycloak user, not a shared technical login. The classic
+  Siebel endpoint performs introspection in Oracle's documented
+  configuration. The HTTP transport token guards entry to the MCP service;
+  service entry and Siebel identity are separate layers.
 - **Employee responsibility names.** Add an operator-enabled, read-only
   `get_employee_responsibilities(login)` tool, disabled in the bundled
   specification. Query the visible employee by exact login, then read the
-  linked responsibility names under that employee. The candidate mapping is
+  linked responsibility names under that employee, under the signed-in user's
+  visibility. The candidate mapping is
   `Employee ERM / Employee / Responsibility` with `Login Name`, `Id` and
   `Name`. Verify it against the target repository. Use a configured GET view
   mode only where supported; [integration-object visibility takes
   precedence](https://docs.oracle.com/en/applications/siebel/siebel-crm/26.7/szapi/c-About-Access-Controls-for-Siebel-Business-Component-REST-Requests-ti1018560.html).
   Follow child pagination up to a documented limit and indicate incomplete
   results. Distinguish an empty assignment list, an employee outside the
-  caller's visible results and an unavailable resource. The output describes
-  visible assignments and makes no authorization decisions.
-- **Acceptance.** On an identified Siebel release, demonstrate a protected
-  read under the expected service account, a denied control case, token
+  signed-in user's visible results and an unavailable resource. The output
+  describes visible assignments and makes no authorization decisions.
+- **Acceptance.** On an identified Siebel release, demonstrate with two users
+  holding different visibility that each session sees only its own: a
+  protected read under the signed-in user, a denied control case, token
   renewal, and a responsibility list matching a known reference employee in
   the same visibility context. Report automated test results and
-  target-system verification separately. Keep delegated authorization code +
-  PKCE as a future option if individual Siebel visibility is required.
+  target-system verification separately.
 
 Oracle introduced [Siebel AI
 Connectors](https://docs.oracle.com/en/applications/siebel/siebel-crm/26.8/szsig/siebel-ai-connectors.html)
@@ -151,16 +157,15 @@ management. Siebel keeps enforcing what each user may see, as it does today.
   default stays today's `MCP_API_TOKEN` check. A host such as UnifiedCRM or a
   gateway supplies its own callable. This is the only auth extension point;
   API keys and tenants are deliberately left to the host. The outbound
-  service-account authentication planned for 0.2.3 is a separate,
-  Siebel-facing mechanism.
+  delegated user sign-in planned for 0.2.3 is a separate, Siebel-facing
+  mechanism.
 - **Gateway / trusted upstream identity** — accept an identity that a trusted
   host has already resolved and verified upstream (for example a username set
   by an SSO gateway) instead of requiring username and password through
   `authenticate`. It is the first implementation built on the auth hook. The
   server itself does no caller-facing IdP or token handling; the outbound
-  service-account authentication planned for 0.2.3 is a different system
-  boundary. A shared `MCP_API_TOKEN` does not identify an individual Siebel
-  user.
+  delegated user sign-in planned for 0.2.3 is a different system boundary. A
+  shared `MCP_API_TOKEN` does not identify an individual Siebel user.
 - **Embedding guide update** — add the auth section: how to plug in a hook and
   how to run behind a gateway.
 
@@ -183,12 +188,6 @@ observable. Both are additive and optional.
 
 - **Batch / multi-BC tool** — query or update several business components in
   one call.
-- **Delegated Siebel user sign-in (authorization code + PKCE)** — on-request
-  work; the decision criterion is "personal Siebel visibility required". It
-  brings redirect/callback handling, per-user session binding, token expiry
-  and tests with two users holding different visibility. An access token
-  passed as a tool argument is not a foreseen fallback — the OAuth term
-  "grant" does not describe handing over an existing token.
 
 ## Out of scope (host responsibility)
 
