@@ -1,16 +1,49 @@
 {
   "$schema": "https://raw.githubusercontent.com/People-at-Work-Systems/mcp-siebel/main/src/mcp_siebel/specs/tool_specs.schema.json",
   "$defs": {
-    "business_component": {"type": "string", "description": "Siebel Business Component name."},
-    "business_object": {"type": "string", "description": "Siebel Business Object name."},
-    "fields": {"type": "string", "description": "Comma-separated Siebel field names to return."},
-    "id": {"type": "string", "description": "Siebel record Id (ROW_ID)."},
-    "searchspec": {"type": "string", "description": "Siebel search spec, e.g. [Name] LIKE 'A*'."},
-    "sort_spec": {"type": "string", "description": "Sort spec, e.g. 'Name (ASCENDING)'."},
-    "offset": {"type": "integer", "description": "Start row (0-based) for pagination.", "minimum": 0},
-    "page_size": {"type": "integer", "description": "Records per page (1-100).", "minimum": 1, "maximum": 100},
-    "parent_id": {"type": "string", "description": "Id of the parent record."},
-    "child_business_component": {"type": "string", "description": "Child Business Component name."}
+    "business_component": {
+      "type": "string",
+      "description": "Siebel Business Component name."
+    },
+    "business_object": {
+      "type": "string",
+      "description": "Siebel Business Object name."
+    },
+    "fields": {
+      "type": "string",
+      "description": "Comma-separated Siebel field names to return."
+    },
+    "id": {
+      "type": "string",
+      "description": "Siebel record Id (ROW_ID)."
+    },
+    "searchspec": {
+      "type": "string",
+      "description": "Siebel search spec, e.g. [Name] LIKE 'A*'."
+    },
+    "sort_spec": {
+      "type": "string",
+      "description": "Sort spec, e.g. 'Name (ASCENDING)'."
+    },
+    "offset": {
+      "type": "integer",
+      "description": "Start row (0-based) for pagination.",
+      "minimum": 0
+    },
+    "page_size": {
+      "type": "integer",
+      "description": "Records per page (1-100).",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "parent_id": {
+      "type": "string",
+      "description": "Id of the parent record."
+    },
+    "child_business_component": {
+      "type": "string",
+      "description": "Child Business Component name."
+    }
   },
   "tools": {
     "authenticate": {
@@ -21,10 +54,19 @@
       "handler": "mcp_siebel.handlers.auth:_authenticate",
       "input_schema": {
         "properties": {
-          "password": {"description": "Siebel password.", "type": "string"},
-          "username": {"description": "Siebel user name.", "type": "string"}
+          "password": {
+            "description": "Siebel password.",
+            "type": "string"
+          },
+          "username": {
+            "description": "Siebel user name.",
+            "type": "string"
+          }
         },
-        "required": ["username", "password"],
+        "required": [
+          "username",
+          "password"
+        ],
         "type": "object",
         "additionalProperties": false
       }
@@ -34,6 +76,15 @@
       "kind": "python",
       "enabled": true,
       "handler": "mcp_siebel.handlers.responsibilities:_get_employee_responsibilities",
+      "options": {
+        "business_object": "Employee ERM",
+        "business_component": "Employee",
+        "child_component": "Responsibility",
+        "login_field": "Login Name",
+        "id_field": "Id",
+        "name_field": "Name",
+        "view_mode": "Organization"
+      },
       "input_schema": {
         "properties": {},
         "type": "object",
@@ -49,15 +100,32 @@
       "render": "query_json",
       "input_schema": {
         "properties": {
-          "business_object": {"$ref": "#/$defs/business_object"},
-          "business_component": {"$ref": "#/$defs/business_component"},
-          "searchspec": {"$ref": "#/$defs/searchspec"},
-          "fields": {"$ref": "#/$defs/fields"},
-          "sort_spec": {"$ref": "#/$defs/sort_spec"},
-          "page_size": {"$ref": "#/$defs/page_size"},
-          "offset": {"$ref": "#/$defs/offset"}
+          "business_object": {
+            "$ref": "#/$defs/business_object"
+          },
+          "business_component": {
+            "$ref": "#/$defs/business_component"
+          },
+          "searchspec": {
+            "$ref": "#/$defs/searchspec"
+          },
+          "fields": {
+            "$ref": "#/$defs/fields"
+          },
+          "sort_spec": {
+            "$ref": "#/$defs/sort_spec"
+          },
+          "page_size": {
+            "$ref": "#/$defs/page_size"
+          },
+          "offset": {
+            "$ref": "#/$defs/offset"
+          }
         },
-        "required": ["business_object", "business_component"],
+        "required": [
+          "business_object",
+          "business_component"
+        ],
         "type": "object",
         "additionalProperties": false
       }
@@ -68,11 +136,21 @@
       "enabled": true,
       "input_schema": {
         "properties": {
-          "business_object": {"$ref": "#/$defs/business_object"},
-          "business_component": {"$ref": "#/$defs/business_component"},
-          "record_id": {"$ref": "#/$defs/id"}
+          "business_object": {
+            "$ref": "#/$defs/business_object"
+          },
+          "business_component": {
+            "$ref": "#/$defs/business_component"
+          },
+          "record_id": {
+            "$ref": "#/$defs/id"
+          }
         },
-        "required": ["business_object", "business_component", "record_id"],
+        "required": [
+          "business_object",
+          "business_component",
+          "record_id"
+        ],
         "type": "object",
         "additionalProperties": false
       }

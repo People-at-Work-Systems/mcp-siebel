@@ -462,6 +462,15 @@
       "kind": "python",
       "enabled": false,
       "handler": "mcp_siebel.handlers.responsibilities:_get_employee_responsibilities",
+      "options": {
+        "business_object": "Employee ERM",
+        "business_component": "Employee",
+        "child_component": "Responsibility",
+        "login_field": "Login Name",
+        "id_field": "Id",
+        "name_field": "Name",
+        "view_mode": "Organization"
+      },
       "input_schema": {
         "properties": {},
         "type": "object",

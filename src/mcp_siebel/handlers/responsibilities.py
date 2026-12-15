@@ -12,8 +12,9 @@ Identity comes only from the session: the human principal of the verified
 access token in oauth2 mode, the trusted-header username in sso_header mode
 (labelled ``identity_kind: "trusted_header"`` in the result).
 
-Search flow (mapping is the documented config surface — no guessing, no
-visibility try-out):
+Search flow (the mapping lives in the spec entry's ``options`` block —
+maintained with the tool, hot-reloaded with the spec, and to be verified
+against the target installation; no guessing, no visibility try-out):
 
 1. exact match on the login field (``Employee ERM / Employee / Login Name``),
    reading only the id and login fields, uniqueness established before use
@@ -45,6 +46,40 @@ log = logging.getLogger("mcp-siebel")
 # caps the raw row count; this caps the request count.
 _MAX_CHILD_PAGES = 50
 
+# The mapping keys this handler defines (see the spec entry's ``options``
+# block). Every key except ``view_mode`` is required; ``view_mode`` may be an
+# empty string, which omits the ViewMode parameter (the 0.2.2 request shape).
+_REQUIRED_OPTION_KEYS = (
+    "business_object",
+    "business_component",
+    "child_component",
+    "login_field",
+    "id_field",
+    "name_field",
+)
+_OPTIONAL_OPTION_KEYS = ("view_mode",)
+
+
+def validate_options(options: dict[str, Any]) -> None:
+    """Load-time validation of the spec entry's ``options`` block (fail closed).
+
+    Called by the spec loader on every (re)load; a ValueError fails the load
+    (first load aborts startup, a reload keeps the last valid set). Unknown
+    keys are rejected so a typo can't silently switch a mapping key off.
+    """
+    if not isinstance(options, dict):
+        raise ValueError("'options' must be a JSON object")
+    for key in _REQUIRED_OPTION_KEYS:
+        value = options.get(key)
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"'options.{key}' must be a non-empty string")
+    view_mode = options.get("view_mode")
+    if view_mode is not None and (not isinstance(view_mode, str)):
+        raise ValueError("'options.view_mode' must be a string (empty omits the parameter)")
+    unknown = set(options) - set(_REQUIRED_OPTION_KEYS) - set(_OPTIONAL_OPTION_KEYS)
+    if unknown:
+        raise ValueError(f"unknown option(s) {sorted(unknown)}")
+
 
 async def _get_employee_responsibilities(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if args:
@@ -58,6 +93,18 @@ async def _get_employee_responsibilities(args: dict[str, Any], ctx: ToolContext)
     identity = session.identity
     if identity is None or not identity.login_hint:
         return _error("No verified identity on this session — sign in first.")
+    # The mapping comes exclusively from the spec entry's options block
+    # (ctx.tool_options), never from settings or arguments. validate_options
+    # guaranteed the required keys at load time; a spec without them cannot
+    # load, so direct indexing is safe here.
+    opts = ctx.tool_options
+    bo = opts["business_object"]
+    bc = opts["business_component"]
+    child = opts["child_component"]
+    login_field = opts["login_field"]
+    id_field = opts["id_field"]
+    name_field = opts["name_field"]
+    view_mode = opts.get("view_mode") or None
     settings = ctx.settings
 
     login = identity.login_hint
@@ -73,12 +120,12 @@ async def _get_employee_responsibilities(args: dict[str, Any], ctx: ToolContext)
     #    child path must belong to the same business object).
     try:
         employee = await session.client.query(  # type: ignore[union-attr]
-            settings.employee_business_object,
-            settings.employee_business_component,
-            search_spec=f"[{settings.employee_login_field}] = '{safe_login}'",
-            fields=[settings.employee_id_field, settings.employee_login_field],
+            bo,
+            bc,
+            search_spec=f"[{login_field}] = '{safe_login}'",
+            fields=[id_field, login_field],
             page_size=2,
-            view_mode=settings.employee_view_mode or None,
+            view_mode=view_mode,
             bo_fallback=False,
         )
     except SiebelError as exc:
@@ -90,7 +137,7 @@ async def _get_employee_responsibilities(args: dict[str, Any], ctx: ToolContext)
     if len(items) > 1 or employee.has_more:
         return _error("The login is ambiguous in the visible data — the responsibilities cannot be determined.")
     record = items[0]
-    employee_id = record.get(settings.employee_id_field)
+    employee_id = record.get(id_field)
     if not employee_id:
         return _error("The employee record carries no Id — the responsibility lookup cannot continue.")
 
@@ -102,18 +149,18 @@ async def _get_employee_responsibilities(args: dict[str, Any], ctx: ToolContext)
     for page_index in range(_MAX_CHILD_PAGES):
         try:
             page = await session.client.query_child_records(  # type: ignore[union-attr]
-                settings.employee_business_object,
-                settings.employee_business_component,
+                bo,
+                bc,
                 str(employee_id),
-                settings.employee_child_component,
-                fields=[settings.employee_child_name_field],
+                child,
+                fields=[name_field],
                 page_size=min(settings.query_max_records, 100),
                 offset=offset,
-                view_mode=settings.employee_view_mode or None,
+                view_mode=view_mode,
             )
         except SiebelError as exc:
             return _lookup_error(exc, stage="responsibility lookup")
-        names.extend(_names_of(page.items, settings.employee_child_name_field))
+        names.extend(_names_of(page.items, name_field))
         if len(names) > settings.query_max_records:
             truncated = True
             names = names[: settings.query_max_records]

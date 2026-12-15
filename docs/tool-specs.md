@@ -138,6 +138,7 @@ service call, a paginated aggregation loop, an external HTTP call).
 | Option | Required | Type | Notes |
 |---|---|---|---|
 | `handler` | yes | string | `mcp_siebel.handlers.<module>:<func>`. The resolver permits **only** modules under `mcp_siebel.handlers`; anything outside is rejected. |
+| `options` | no | object | Handler-specific configuration, validated by the handler at load time; hot-reloaded with the spec. String-keyed JSON object; the loader rejects non-objects. |
 
 No `render`. The bundled `python` tools are `enabled: false` where they mutate data, egress file contents, or call an outside service (`upload_attachment`, `download_attachment`, `web_search`).
 
@@ -474,14 +475,54 @@ loop, an external HTTP call):
    shared helpers from `mcp_siebel.common` (`_text`, `_error`, `_require_auth`,
    …).
 2. Point the entry's `handler` at `"mcp_siebel.handlers.mydomain:_my_tool"`.
-3. **A code change requires a restart** — only the JSON spec is hot-reloaded;
+3. Optionally declare an `options` block in the entry and read it in the
+   handler from `ctx.tool_options` — tool-specific configuration (mappings,
+   limits, names) lives in the spec, is visible to operators, and is
+   hot-reloaded with it. Offer a module-level
+   `validate_options(options: dict) -> None` (raise `ValueError` on invalid
+   values): the loader calls it on every load, fail-closed — an invalid block
+   aborts the first load (non-zero exit) and a failed reload keeps the last
+   valid tool set. The `options` of a call and its handler always come from the
+   same spec version.
+4. **A code change requires a restart** — only the JSON spec is hot-reloaded;
    handler modules are imported once. (Adding a brand-new handler module also
    requires a restart; the resolver imports it by name.)
+
+An `options`-only change (no name/description/schema change) **does** swap the
+registry snapshot on reload, so the handler sees the new values on its next
+call without a restart — but it does **not** bump `spec_version`/fire
+`tools/list_changed`, because clients see neither `options` nor any exposed
+change (same mechanism as a `preferred_fields`-only edit).
 
 Framework code (executors, renderers, `tools`, `kinds`) must not import from
 `mcp_siebel.handlers` — handlers are the escape hatch, not a framework
 dependency. This invariant is pinned by
 `tests/test_framework_no_handler_imports.py`.
+
+#### In-repo example: the responsibility lookup
+
+`get_employee_responsibilities` (bundled, `enabled: false` — operator opt-in)
+carries its Siebel mapping in the entry's `options` block:
+
+```json
+"options": {
+  "business_object": "Employee ERM",
+  "business_component": "Employee",
+  "child_component": "Responsibility",
+  "login_field": "Login Name",
+  "id_field": "Id",
+  "name_field": "Name",
+  "view_mode": "Organization"
+}
+```
+
+The mapping is **maintained in the spec** (bundled or operator-supplied via
+`SIEBEL_TOOLS_SPEC_PATH`), validated at load time by the handler's
+`validate_options`, and hot-reloaded with it. An empty `view_mode` omits the
+`ViewMode` parameter (the 0.2.2 request shape). The names are the candidate
+mapping — **verify them against the target installation** (REST-enabled BO/BC,
+child relation, field names, whether the target honours `ViewMode`); the tool
+does not guess or try other visibilities.
 
 ## Hot-reload
 
@@ -509,10 +550,12 @@ spec versions. The snapshot carries a monotonic `spec_version` and a SHA-256
 `content_hash` of the *exposed* tool list (the filtered set clients see);
 `/health` reports both.
 
-- **What is reloaded:** the tool entries and the `preferred_fields` mapping
-  (both rebuilt on every successful reload, so a `preferred_fields`-only edit
-  reaches handlers on their next call even though it leaves the exposed tool
-  list unchanged).
+- **What is reloaded:** the tool entries, the `preferred_fields` mapping and
+  the python-kind `options` blocks (all rebuilt on every successful reload, so
+  a `preferred_fields`- or `options`-only edit reaches handlers on their next
+  call even though it leaves the exposed tool list — and thus
+  `spec_version`/`content_hash`, which clients see — unchanged; no
+  `tools/list_changed` is sent for such an edit).
 - **Fail-fast vs keep-last-valid:** a failure on the very first load (no last
   valid set) aborts startup — the process exits non-zero with a clear error
   naming the offending entry and rule. A failure on a later reload is non-fatal:

@@ -253,3 +253,51 @@ async def test_disabled_by_default_and_enabled_by_operator_spec(tmp_path) -> Non
         _result([{"Id": "E1", "Login Name": "EMP_TEST"}]), [_result([{"Name": "Sales"}])]
     )))
     assert json.loads(_text_of(result))["responsibilities"] == ["Sales"]
+
+
+async def test_deviant_mapping_from_spec_reaches_the_client(registry, tmp_path) -> None:
+    """The mapping comes from the spec entry's options block: an operator spec
+    with different names sends EXACTLY those names into path, searchspec and
+    field list — the handler adds nothing of its own."""
+    from importlib.resources import files
+
+    bundled = json.loads(files("mcp_siebel").joinpath("specs", "tool_specs.json").read_text(encoding="utf-8"))
+    entry = dict(bundled["tools"]["get_employee_responsibilities"])
+    entry["enabled"] = True
+    entry["options"] = {
+        "business_object": "Custom Employee BO",
+        "business_component": "Emp",
+        "child_component": "Resp",
+        "login_field": "Alias",
+        "id_field": "RowId",
+        "name_field": "RespName",
+        "view_mode": "",  # empty: the ViewMode parameter is omitted
+    }
+    spec = {**bundled, "tools": {**bundled["tools"], "get_employee_responsibilities": entry}}
+    path = tmp_path / "deviant.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    deviant_registry = ToolRegistry(AppSettings(_env_file=None, tools_spec_path=str(path)))
+
+    client = _make_client(
+        _result([{"RowId": "R9", "Alias": "EMP_TEST"}]),
+        [_result([{"RespName": "Custom Resp"}])],
+    )
+    result = await _call(deviant_registry, _session(client))
+    payload = json.loads(_text_of(result))
+    assert payload["responsibilities"] == ["Custom Resp"]
+
+    query_call = client.query.call_args
+    assert query_call.args[0] == "Custom Employee BO"
+    assert query_call.args[1] == "Emp"
+    assert query_call.kwargs["search_spec"] == "[Alias] = 'EMP_TEST'"
+    assert query_call.kwargs["fields"] == ["RowId", "Alias"]
+    assert query_call.kwargs["view_mode"] is None
+    assert query_call.kwargs["bo_fallback"] is False
+
+    child_call = client.query_child_records.call_args
+    assert child_call.args[0] == "Custom Employee BO"
+    assert child_call.args[1] == "Emp"
+    assert child_call.args[2] == "R9"
+    assert child_call.args[3] == "Resp"
+    assert child_call.kwargs["fields"] == ["RespName"]
+    assert child_call.kwargs["view_mode"] is None

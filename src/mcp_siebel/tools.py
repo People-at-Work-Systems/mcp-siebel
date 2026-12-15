@@ -27,6 +27,7 @@ import importlib
 import json
 import logging
 import os
+import sys
 import threading
 import time
 import uuid
@@ -102,6 +103,11 @@ class ToolContext:
     # stays mode-agnostic otherwise. Default is the 0.2.2 behaviour so a
     # registry built outside a transport keeps working.
     auth_mode: str = "sso_header"
+    # The called tool's ``options`` block (python kind), taken from the same
+    # snapshot as the handler — a request never mixes a handler from one spec
+    # version with options from another. A per-call shallow copy, so a mutating
+    # handler cannot corrupt the loaded snapshot's options.
+    tool_options: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -123,6 +129,13 @@ class ToolSpec:
     # must be enabled. Authored in the spec, not hard-coded here, so tools.py
     # stays free of tool names.
     establishes_session: bool = False
+    # The optional ``options`` block of a python-kind entry: handler-specific
+    # configuration, validated by the handler module's ``validate_options``
+    # (if offered) at load time and hot-reloaded with the spec. Deep-copied at
+    # load so nothing downstream mutates the loaded snapshot's copy. Empty for
+    # kinds other than python (the option is rejected there) and for entries
+    # without a block.
+    options: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -360,24 +373,46 @@ _ALLOWED_HANDLER_PKG = "mcp_siebel.handlers"
 
 def _validate_python(entry: dict[str, Any], name: str, schema: dict[str, Any]) -> None:
     # Allowed/required options (handler) are enforced centrally in
-    # _load_valid_tools from _KindSpec; here only the kind-specific handler
-    # value check remains — it must be a non-empty string (the central presence
-    # check guarantees the key exists by this point).
+    # _load_valid_tools from _KindSpec; here only the kind-specific value
+    # checks remain — handler must be a non-empty string (the central presence
+    # check guarantees the key exists by this point), and the optional
+    # ``options`` block must be a JSON object with string keys.
     if not isinstance(entry["handler"], str) or not entry["handler"]:
         raise _SpecError(f"kind 'python' requires a 'handler' string for {name!r}")
+    options = entry.get("options")
+    if options is not None and (
+        not isinstance(options, dict) or not all(isinstance(key, str) for key in options)
+    ):
+        raise _SpecError(f"kind 'python' entry {name!r}: 'options' must be a JSON object with string keys")
 
 
 def _assemble_python(entry: dict[str, Any], name: str) -> ToolHandler:
     try:
-        return _resolve_handler(entry["handler"])
+        handler = _resolve_handler(entry["handler"])
     except _SpecError as exc:
         raise _SpecError(f"handler error in {name!r}: {exc}") from exc
+    # Fail-closed, load-time validation of the optional ``options`` block: a
+    # handler module may offer ``validate_options(options) -> None`` raising
+    # ValueError on invalid values. Reached through the resolved handler's own
+    # module (the existing importlib path) — the framework never statically
+    # imports from mcp_siebel.handlers. A deep copy goes in, so a mutating
+    # validator can't corrupt the entry being loaded.
+    options = entry.get("options")
+    if options:
+        module = sys.modules.get(handler.__module__)
+        validator = getattr(module, "validate_options", None) if module is not None else None
+        if validator is not None:
+            try:
+                validator(deepcopy(options))
+            except (ValueError, TypeError) as exc:
+                raise _SpecError(f"invalid options for {name!r}: {exc}") from exc
+    return handler
 
 
 _KINDS: dict[str, _KindSpec] = {
     "python": _KindSpec(
         name="python",
-        allowed_options=frozenset({"handler"}),
+        allowed_options=frozenset({"handler", "options"}),
         required_options=frozenset({"handler"}),
         validate=_validate_python,
         assemble=_assemble_python,
@@ -599,6 +634,7 @@ class ToolRegistry:
                 handler=handler,
                 enabled=bool(entry["enabled"]),
                 establishes_session=bool(entry.get("establishes_session", False)),
+                options=deepcopy(entry.get("options") or {}),
             )
         # Exactly one entry establishes a session; it must be enabled. The
         # transports read its name from session_tool_name, so this invariant is
@@ -807,6 +843,7 @@ class ToolRegistry:
                     preferred_fields=snap.preferred_fields,
                     session_tool_name=snap.session_tool_name,
                     auth_mode=self.auth_mode,
+                    tool_options=dict(tool.options),
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — convert any handler crash / SiebelError into a structured result

@@ -15,13 +15,11 @@ Run:  python siebel_mock.py  (listens on :8490, http — sandbox only)
 
 from __future__ import annotations
 
-import base64
-import time
 from typing import Any
 
 import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI, HTTPException, Request
 
 app = FastAPI()
@@ -121,5 +119,8 @@ if __name__ == "__main__":
     import uvicorn
 
     print("public key (PEM):")
-    print(_KEY.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode())
+    pem = _KEY.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    print(pem.decode())
     uvicorn.run(app, host="0.0.0.0", port=8490)

@@ -31,9 +31,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the verified session, exact-login search with `ViewMode`, uniqueness before
   use, diagnostic child pagination (duplicate/regressing/unusable cursors
   reported, truncation flagged), error classes distinguished (no blanket
-  "404 = user not found"). Mapping is the documented `SIEBEL_EMPLOYEE_*` config
-  surface; `ViewMode` is an opt-in query parameter (0.2.2 request shapes
-  unchanged).
+  "404 = user not found"). The mapping (Employee ERM / Employee / Responsibility, field names,
+  view mode) lives in the spec entry's `options` block, validated at load
+  time by the handler's `validate_options` and hot-reloaded with the spec;
+  `ViewMode` is an opt-in query parameter (0.2.2 request shapes unchanged).
 
 ### Security
 - `sso_header` mode is documented as non-production (README, docs, system
