@@ -78,7 +78,7 @@ def test_missing_override_falls_back_to_bundled(
     assert _BUNDLED_AUTH_ANCHOR not in text
     assert f"Call `{_SESSION_TOOL}` with the user's Siebel username" in text
     # a warning was logged naming the bad path.
-    assert any("/does/not/exist/prompt.md" in r.message for r in caplog.records)
+    assert any("/does/not/exist/prompt.md" in r.getMessage() for r in caplog.records)
 
 
 def test_unset_uses_bundled(monkeypatch: pytest.MonkeyPatch) -> None:

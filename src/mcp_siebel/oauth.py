@@ -127,6 +127,9 @@ class EdgeTokenVerifier:
         # Bearer access tokens only — a Keycloak ID token carries typ "ID".
         if claims.get("typ") != "Bearer":
             return None
+        # A present but empty subject identifies nobody.
+        if not claims.get("sub"):
+            return None
         scopes = set(str(claims.get("scope") or "").split())
         if not set(self._oauth2.inbound.required_scopes) <= scopes:
             return None
@@ -388,10 +391,19 @@ class UserTokenProvider:
         lifetime or scope growth. Any violation is a TokenProviderError — no
         Siebel call happens."""
         try:
+            # Signature is not re-verified here (the IdP issued this token over
+            # TLS seconds ago), but audience and issuer ARE: with pyjwt,
+            # verify_signature=False disables every other check unless each is
+            # re-enabled explicitly — an exchanged token for the wrong audience
+            # must not slip through.
             claims: dict[str, Any] = jwt.decode(  # type: ignore[no-any-return]
                 siebel_token,
-                options={"verify_signature": False},
-                # The Siebel-side audience, not the MCP one.
+                options={
+                    "verify_signature": False,
+                    "verify_aud": True,
+                    "verify_iss": True,
+                    "require": ["exp", "sub"],
+                },
                 audience=self._oauth2.downstream.audience,
                 issuer=self._oauth2.issuer,
             )

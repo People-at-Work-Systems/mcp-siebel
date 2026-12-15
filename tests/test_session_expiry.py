@@ -13,8 +13,9 @@ import time
 
 from fastapi.testclient import TestClient
 
+import mcp_siebel.http_server as http_server
 from mcp_siebel.config import AppSettings
-from mcp_siebel.http_server import app, sessions, settings
+from mcp_siebel.http_server import app, settings
 from mcp_siebel.tools import SessionStore
 
 
@@ -59,13 +60,13 @@ def test_sweep_removes_only_expired_and_count_reflects_live() -> None:
 
 def test_timeout_is_wired_from_config() -> None:
     # The previously-dead session_timeout_ms now drives the store's TTL.
-    assert sessions._timeout_s == settings.session_timeout_ms / 1000
+    assert http_server.sessions._timeout_s == settings.session_timeout_ms / 1000
     assert isinstance(AppSettings().session_timeout_ms, int)
 
 
 def test_get_session_endpoint_returns_404_when_expired() -> None:
     client = TestClient(app)
-    session = sessions.create()
+    session = http_server.sessions.create()
     # Mark it authenticated so a fresh session would pass the 200 check —
     # that way the 404 below is provably from expiry, not "not authenticated".
     session.demo_authenticated = True
@@ -78,4 +79,4 @@ def test_get_session_endpoint_returns_404_when_expired() -> None:
     expired = client.get(f"/sessions/{session.session_id}")
     assert expired.status_code == 404
     # And it has been evicted from the store, not just hidden.
-    assert sessions.get(session.session_id) is None
+    assert http_server.sessions.get(session.session_id) is None
