@@ -33,8 +33,12 @@ Planned direction (not a commitment): [ROADMAP.md](ROADMAP.md).
   interface).
 - Network access from this server to the Siebel REST endpoint
   (`SIEBEL_BASE_URL`, or `SIEBEL_HOST` + `SIEBEL_SCHEME`).
-- A Siebel identity: **SSO header** auth (`SIEBEL_SSO_HEADER`, default
-  `SBL_USER`) in standalone mode.
+- A Siebel identity — one of two modes, selected by the auth config
+  (`SIEBEL_AUTH_CONFIG`, see [docs/auth-config.md](docs/auth-config.md)):
+  **SSO header** auth (`SIEBEL_SSO_HEADER`, default `SBL_USER`; evaluation,
+  development and test only) or **personal sign-in** (`oauth2` mode: the OAuth
+  edge forwards the user's verified token; every Siebel call runs with that
+  person's visibility — production).
 - The business objects/components the tools query must be **REST-enabled** and
   accessible to that identity.
 - An **auth-probe BO/BC** (`SIEBEL_PROBE_BUSINESS_OBJECT` /
@@ -46,7 +50,9 @@ Planned direction (not a commitment): [ROADMAP.md](ROADMAP.md).
   `web_search` is `enabled: false` in the bundled spec — flip `enabled: true`
   on its entry in an override spec (`SIEBEL_TOOLS_SPEC_PATH`) to turn it on. It
   sends free text to an outside service, so it stays off by default.
-- *(Optional)* a **bearer token** (`MCP_API_TOKEN`) to guard the HTTP/SSE server.
+- *(Optional)* a **bearer token** (`MCP_API_TOKEN`) to guard the HTTP/SSE
+  server in `sso_header` mode. In `oauth2` mode it is ignored — the verified
+  access token decides who may call.
 
 ## Install
 
@@ -228,21 +234,26 @@ Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 | `SIEBEL_TOOLS_SPEC_PATH` | *(unset → bundled)* | Override the tool-spec JSON file (see [docs/tool-specs.md](docs/tool-specs.md)). The spec defines the complete tool set — kinds, per-tool `enabled` flag, handler references, `preferred_fields` — not just per-tool description/inputSchema. Hot-reloaded (watcher + mtime fallback); first-load failure aborts startup. |
 | `SIEBEL_TOOLS_SPEC_WATCH` | `true` | Start a file watcher that pushes spec changes to the registry as they happen (debounced ~300 ms; atomic temp-file + rename replaces detected). Set `false` to rely on the lazy mtime check on the next `tools/list` / `GET /tools`. Python handler modules are not watched — a code change needs a restart. |
 | `SIEBEL_SYSTEM_PROMPT_PATH` | *(unset → bundled)* | Override the bundled Siebel system prompt. See [System prompt](#system-prompt-siebel_system_prompt_path). |
-| *(per-tool `enabled`)* | *(mandatory)* | The single on/off switch for a tool, authored in the spec (not an env var). Mandatory on every entry — there is no silent default, so a deployer opts in to each tool explicitly. The bundled spec sets `enabled: false` on the 8 write/delete/external tools — `create_record`, `create_record_json`, `create_child_record`, `update_record`, `upload_attachment`, `download_attachment`, `delete_record`, `web_search` — and `enabled: true` on the rest, so the server is read-only by default. Flip `enabled: true` on an entry in an override spec (`SIEBEL_TOOLS_SPEC_PATH`) to turn a tool on. |
+| *(per-tool `enabled`)* | *(mandatory)* | The single on/off switch for a tool, authored in the spec (not an env var). Mandatory on every entry — there is no silent default, so a deployer opts in to each tool explicitly. The bundled spec sets `enabled: false` on its 8 write/delete/external tools — `create_record`, `create_record_json`, `create_child_record`, `update_record`, `upload_attachment`, `download_attachment`, `delete_record`, `web_search` — and on the 9th opt-in tool `get_employee_responsibilities` (read-only; enable it in an operator spec when the deployment wants it). Everything else is `enabled: true`, so the server is read-only by default. Flip `enabled: true` on an entry in an override spec (`SIEBEL_TOOLS_SPEC_PATH`) to turn a tool on. |
 
 ### Auth & secrets
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MCP_API_TOKEN` | *(unset → no auth)* | Bearer token guard on the HTTP/SSE server. `SIEBEL_API_TOKEN` is an alias for the same guard. |
+| `SIEBEL_AUTH_CONFIG` | *(unset → 0.2.2 behaviour)* | Path to the JSON auth config selecting the Siebel-side auth mode (`sso_header` / `oauth2`) and holding the OAuth2 settings; validated against the bundled JSON schema, read once at startup with fail-closed rules. Without it the server runs the 0.2.2 behaviour (`sso_header`, treated as dev) with a warning. Alternative on the CLI: `mcp-siebel-http --auth-config <path>`. See [docs/auth-config.md](docs/auth-config.md). |
+| `MCP_API_TOKEN` | *(unset → no auth)* | Bearer token guard on the HTTP/SSE server in `sso_header` mode (ignored in `oauth2` mode). `SIEBEL_API_TOKEN` is an alias for the same guard. |
+| `SIEBEL_OAUTH_CLIENT_SECRET` | *(empty)* | The confidential client's secret for the downstream token exchange — referenced *by name* from the auth config (`oauth2.downstream.client_secret_env`), never stored in it. |
 | `SIEBEL_BRAVE_SEARCH_API_KEY` | *(empty)* | Brave Search API key (only used by the `web_search` tool, which is `enabled: false` by default) |
 
-**Read-only by default.** The bundled spec sets `enabled: false` on its 7
+**Read-only by default.** The bundled spec sets `enabled: false` on its 8
 write/delete/external tools — `create_record`, `create_record_json`,
-`create_child_record`, `update_record`, `upload_attachment`, `delete_record`,
-`web_search` — so they are hidden and refused. To turn one on, flip
-`enabled: true` on its entry in an override spec pointed at by
-`SIEBEL_TOOLS_SPEC_PATH` — no env var. Discover the current tool set from the
+`create_child_record`, `update_record`, `upload_attachment`,
+`download_attachment`, `delete_record`, `web_search` — and on the 9th opt-in
+tool, `get_employee_responsibilities` (read-only; an operator enables it via
+`SIEBEL_TOOLS_SPEC_PATH`, see
+[docs/examples/operator-spec-responsibilities.json](docs/examples/operator-spec-responsibilities.json)).
+The rest are hidden and refused until flipped on via
+`enabled: true` in an override spec — no env var. Discover the current tool set from the
 server itself (`list_tools` over stdio, or `GET /tools` on the HTTP server).
 
 > The tool set is defined by a JSON spec file — `mcp_siebel/specs/tool_specs.json`
