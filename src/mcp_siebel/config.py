@@ -51,6 +51,23 @@ class AppSettings(BaseSettings):
     probe_business_object: str = "Account"
     probe_business_component: str = "Account"
 
+    # -- Responsibility lookup mapping (get_employee_responsibilities) --------
+    # The documented mapping point: if the target repository names the Employee
+    # business object/component, the child component or the fields differently,
+    # override these — the tool does NOT guess or try other visibilities. The
+    # mapping must be verified against the target installation (see
+    # docs/auth-config.md and the ROADMAP 0.2.3 acceptance).
+    employee_business_object: str = "Employee ERM"
+    employee_business_component: str = "Employee"
+    employee_child_component: str = "Responsibility"
+    employee_login_field: str = "Login Name"
+    employee_id_field: str = "Id"
+    employee_child_name_field: str = "Name"
+    # The GET view mode sent on both lookup calls (exact spelling). Empty
+    # omits the parameter. Whether the target honours it — and the Base
+    # Integration Object's precedence — is verified on the target installation.
+    employee_view_mode: str = "Organization"
+
     # -- Siebel tuning --------------------------------------------------------
     default_page_size: int = Field(default=20, ge=1, le=100)
     request_timeout_ms: int = Field(default=30_000, ge=1_000)

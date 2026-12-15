@@ -457,6 +457,17 @@
         "additionalProperties": false
       }
     },
+    "get_employee_responsibilities": {
+      "description": "Return the responsibility names visible to the signed-in user. Call it without arguments: the identity comes from the verified session, never from a caller-supplied login. Responsibility names describe assignments; they are not an authorization decision.",
+      "kind": "python",
+      "enabled": false,
+      "handler": "mcp_siebel.handlers.responsibilities:_get_employee_responsibilities",
+      "input_schema": {
+        "properties": {},
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
     "get_list_of_values": {
       "description": "Fetch the allowed values of Siebel picklists by LOV type code, e.g. 'ACCOUNT_STATUS'. Find a field's LOV type with describe_repository. Use this before filtering on or writing a picklist field, so that you use a valid value.",
       "kind": "python",

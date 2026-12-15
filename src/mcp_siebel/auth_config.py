@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
 from .config import AppSettings
 
@@ -249,6 +249,16 @@ def _apply_startup_rules(config: AuthConfig, settings: AppSettings, transport: T
     # -- mode == "oauth2" ----------------------------------------------------
     oauth2 = config.oauth2
     assert oauth2 is not None  # guarded by the AuthConfig model validator
+    # The MCP audience must be an absolute URL: it is compared against the
+    # token's RFC 8707 resource / aud as a URL (and published in RFC 9728
+    # metadata), so a bare string audience could never match.
+    try:
+        AnyHttpUrl(oauth2.inbound.audience)
+    except ValidationError as exc:
+        raise AuthConfigError(
+            f"oauth2.inbound.audience must be an absolute http(s) URL (auth config {path!r}): {exc.error_count()} "
+            "validation issue(s)"
+        ) from exc
     _require_https(oauth2.issuer, "oauth2.issuer", path)
     _require_https(oauth2.token_endpoint, "oauth2 token endpoint (derived from oauth2.issuer)", path)
     if settings.base_url and not settings.base_url.startswith("https://"):

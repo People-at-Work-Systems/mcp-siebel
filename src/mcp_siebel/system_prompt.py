@@ -47,12 +47,31 @@ fresh session_id and retry the operation.
 """
 
 
-def load_instructions(session_tool_name: str) -> str:
+def _oauth2_instructions(session_tool_name: str) -> str:
+    return f"""\
+## Authentication
+
+The user is already signed in through the organization's identity provider — every
+request arrives with their verified access token, and every Siebel call runs with
+their personal visibility and permissions. Never ask for credentials, tokens or a
+session id, and ignore them if a user offers them: there is nothing to authenticate.
+
+`{session_tool_name}` reports the sign-in status; it takes no arguments.
+If a tool reports an authentication error, the user must renew their login at the
+identity provider (or the edge must re-authenticate them) — retrying with other
+credentials cannot help.
+"""
+
+
+def load_instructions(session_tool_name: str, auth_mode: str = "sso_header") -> str:
     """Load the Siebel system prompt for the MCP ``Server(instructions=…)`` arg.
 
     ``session_tool_name`` is the spec's session-establishment tool
-    (``registry.session_tool_name``); the bundled auth section is rewritten
-    to name it in the standalone session-id flow.
+    (``registry.session_tool_name``); ``auth_mode`` selects the auth section:
+    the standalone session-id flow for ``sso_header`` (the 0.2.2 behaviour) or
+    the already-signed-in text for ``oauth2`` (no credentials, no session id).
+    The protection itself never hangs on the prompt — it lives in the
+    transports and the auth config.
     """
     override = os.environ.get("SIEBEL_SYSTEM_PROMPT_PATH")
     if override:
@@ -70,8 +89,11 @@ def load_instructions(session_tool_name: str) -> str:
             text = (files("mcp_siebel") / _BUNDLED_PROMPT).read_text(encoding="utf-8")
     else:
         text = (files("mcp_siebel") / _BUNDLED_PROMPT).read_text(encoding="utf-8")
-    # Replace the bundled auth section with the standalone session-id flow. If
-    # the text (bundled or override) doesn't contain the anchor, this no-ops
-    # and the text is used as-is.
-    text = text.replace(_BUNDLED_AUTH_ANCHOR, _auth_instructions(session_tool_name).strip())
+    # Replace the bundled auth section with the mode's flow. If the text
+    # (bundled or override) doesn't contain the anchor, this no-ops and the
+    # text is used as-is.
+    replacement = (
+        _oauth2_instructions(session_tool_name) if auth_mode == "oauth2" else _auth_instructions(session_tool_name)
+    ).strip()
+    text = text.replace(_BUNDLED_AUTH_ANCHOR, replacement)
     return text

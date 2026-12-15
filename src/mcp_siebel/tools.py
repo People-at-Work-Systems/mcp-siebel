@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     # importing them at runtime would work but isn't needed here, and keeping
     # them out of the runtime import graph leaves tools.py dependent only on
     # the common helpers it actually calls.
+    from .identity import CallerIdentity
     from .schema_cache import SchemaCache
     from .siebel_client import SiebelClient
 
@@ -63,6 +64,17 @@ class SessionContext:
     client: SiebelClient | None = None
     cache: SchemaCache | None = None
     demo_authenticated: bool = False
+    # Who this session acts for. In ``oauth2`` mode the transport binds it
+    # from the verified access token before any tool runs, and a lookup with a
+    # different principal is treated as an unknown session. In ``sso_header``
+    # mode it carries the trusted-header identity from the session tool's
+    # username argument (the 0.2.2 flow).
+    identity: CallerIdentity | None = None
+    # Set after the first *successful* Siebel request of this session. A valid
+    # identity without the right for a given tool is not an auth failure; an
+    # empty visibility is a valid business result — this flag only says Siebel
+    # has actually answered this session once.
+    siebel_confirmed: bool = False
     # Monotonic clock reading at creation — used by SessionStore for an
     # absolute expiry (see AppSettings.session_timeout_ms). Monotonic so a
     # wall-clock change can't resurrect or kill a session.
@@ -84,6 +96,12 @@ class ToolContext:
     # framework message) can name it without a hard-coded tool literal. Empty
     # only when a context is built outside the registry (tests).
     session_tool_name: str = ""
+    # The Siebel-side auth mode from the auth config (``sso_header`` or
+    # ``oauth2``). Handlers branch on it (the session tool takes a username in
+    # sso_header mode and reports status in oauth2 mode); the framework itself
+    # stays mode-agnostic otherwise. Default is the 0.2.2 behaviour so a
+    # registry built outside a transport keeps working.
+    auth_mode: str = "sso_header"
 
 
 @dataclass
@@ -177,6 +195,13 @@ class SessionStore:
             del self._sessions[key]
             return None
         return session
+
+    def discard(self, session_id: str | None) -> SessionContext | None:
+        """Drop a session immediately (identity-bound transports evict on
+        termination). Returns the dropped session, or None if it wasn't there.
+        The dropped session (and anything holding only it — Siebel client,
+        schema cache, session-scoped tokens) becomes garbage-collectable."""
+        return self._sessions.pop(session_id or "", None)
 
     def sweep(self) -> int:
         """Delete every expired session; return how many were removed."""
@@ -430,8 +455,14 @@ class ToolRegistry:
     touched-but-identical file and a failed reload both fire nothing.
     """
 
-    def __init__(self, settings: AppSettings) -> None:
+    def __init__(self, settings: AppSettings, auth_mode: str = "sso_header") -> None:
         self.settings = settings
+        # The Siebel-side auth mode (see auth_config.py). In ``oauth2`` mode the
+        # loader forces the session tool's input_schema to an empty object
+        # schema on EVERY load — an operator spec cannot weaken the mode by
+        # (re-)adding identity arguments to the session tool, and a caller
+        # supplying any gets an unknown-property validation error.
+        self.auth_mode = auth_mode
         self._spec_path = _resolve_spec_path(settings)
         self._spec_mtime: float | None = None
         self._lock = threading.Lock()
@@ -581,6 +612,12 @@ class ToolRegistry:
         session_spec = built[session_name]
         if not session_spec.enabled:
             raise _SpecError(f"establishes_session tool {session_name!r} must be enabled")
+        if self.auth_mode == "oauth2":
+            # The session tool takes no arguments in oauth2 mode — the identity
+            # comes from the verified access token, never from tool arguments.
+            # Forced here, after all spec validation, so no spec (bundled or
+            # operator-supplied) can weaken it on load or hot-reload.
+            session_spec.input_schema = {"type": "object", "properties": {}, "additionalProperties": False}
         return built, preferred_fields, session_name
 
     def _exposed_tools(self, built: dict[str, ToolSpec]) -> list[dict[str, Any]]:
@@ -769,6 +806,7 @@ class ToolRegistry:
                     session=session,
                     preferred_fields=snap.preferred_fields,
                     session_tool_name=snap.session_tool_name,
+                    auth_mode=self.auth_mode,
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — convert any handler crash / SiebelError into a structured result

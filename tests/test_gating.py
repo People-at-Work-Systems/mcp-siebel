@@ -33,6 +33,7 @@ DISABLED_BY_DEFAULT = {
     "download_attachment",
     "delete_record",
     "web_search",
+    "get_employee_responsibilities",
 }
 
 

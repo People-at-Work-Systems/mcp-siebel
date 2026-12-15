@@ -121,6 +121,7 @@ def test_spec_entries_have_known_kind_and_valid_options() -> None:
         "download_attachment",
         "delete_record",
         "web_search",
+        "get_employee_responsibilities",
     }
     tools = _bundled_tools()
     for name, entry in tools.items():

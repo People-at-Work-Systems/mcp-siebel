@@ -1,4 +1,22 @@
-"""Session-establishment handler: ``authenticate``."""
+"""Session-establishment handler: ``authenticate``.
+
+Mode-aware (the mode reaches this handler via ``ctx.auth_mode``, set by the
+transport from the auth config):
+
+* ``sso_header`` (dev only) — the 0.2.2 flow: the caller supplies a username,
+  the server builds the trusted-header Siebel client for it and (in
+  standalone) probes Siebel. The password is only checked for presence — it
+  is never verified against Siebel — which is exactly why this mode is
+  documented as non-production. The session's identity is labelled
+  ``trusted_header``.
+* ``oauth2`` — no arguments (the registry forces an empty schema), no client
+  here, no probe: the identity was verified by the transport before dispatch
+  and is bound to the session. The handler only reports status — whether a
+  Siebel call of this session has already succeeded (``siebel_confirmed``)
+  and the displayed login. Confirming Siebel access is the job of the first
+  real tool call, and no specific business object may become a login
+  prerequisite.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +38,10 @@ async def _authenticate(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     session = ctx.session
     if session is None:
         return _error("No session was provided.")
+
+    if ctx.auth_mode == "oauth2":
+        return _status(session)
+
     # Belt-and-braces against session hijack via rebind: the transports always
     # create a fresh session for the session tool, so this session should be
     # brand-new (no client yet). If an already-authenticated session reaches
@@ -34,6 +56,7 @@ async def _authenticate(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     if ctx.settings.demo_enabled:
         session.username = username
         session.demo_authenticated = True
+        _stamp_trusted_header_identity(session, username)
         return _text(f"Demo mode active for {username}. All data shown is sample data.")
     if ctx.settings.mcp_mode == "standalone" and not password:
         return _error("Authentication failed: password is required in standalone mode.")
@@ -74,7 +97,37 @@ async def _authenticate(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     session.username = username
     session.client = client
     session.cache = SchemaCache(client)
+    session.siebel_confirmed = True  # the probe was a successful Siebel read
+    _stamp_trusted_header_identity(session, username)
     return _text(f"Authenticated as {username}. You can now use all Siebel tools.")
+
+
+def _status(session: Any) -> dict[str, Any]:
+    """oauth2 mode: report the sign-in state. No credentials involved.
+
+    A valid identity with no right for a given tool is not a sign-in failure,
+    and an empty visibility is a valid business result — so ``unconfirmed``
+    only reports that no Siebel call has answered this session yet, never as a
+    failed sign-in.
+    """
+    identity = session.identity
+    login = identity.login_hint if identity is not None else None
+    who = f" as `{login}`" if login else ""
+    if session.siebel_confirmed:
+        return _text(f"Signed in{who}. Siebel has confirmed the session identity.")
+    return _text(
+        f"Signed in{who}. Siebel access is not yet confirmed — it is established by the first "
+        "successful Siebel tool call, which runs with this user's visibility and permissions."
+    )
+
+
+def _stamp_trusted_header_identity(session: Any, username: str) -> None:
+    # Imported lazily: identity.py is framework-level, but the lazy import keeps
+    # the handler module's import graph minimal (and avoids any cycle at
+    # handler-import time, since framework code must never import handlers).
+    from ..identity import CallerIdentity
+
+    session.identity = CallerIdentity(kind="trusted_header", login_hint=username)
 
 
 def _sso_client(settings: AppSettings, username: str) -> SiebelClient:
