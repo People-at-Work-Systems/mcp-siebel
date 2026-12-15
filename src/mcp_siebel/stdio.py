@@ -35,6 +35,7 @@ from mcp.types import (
     Tool,
 )
 
+from .auth_config import AuthConfigError, load_auth_config
 from .config import load_settings
 from .notifications import McpSessionBroadcaster, make_spec_changed_hook
 from .system_prompt import load_instructions
@@ -133,7 +134,16 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console-script entry point (``mcp-siebel``)."""
+    """Console-script entry point (``mcp-siebel``).
+
+    Loads the auth config first so an unusable one (an ``oauth2`` file on the
+    stdio transport, ``sso_header`` in ``prod`` …) aborts startup with a clear
+    message instead of a partially-started server.
+    """
+    try:
+        load_auth_config(settings, transport="stdio")
+    except AuthConfigError as exc:
+        raise SystemExit(f"auth config error: {exc}") from exc
     asyncio.run(_run())
 
 

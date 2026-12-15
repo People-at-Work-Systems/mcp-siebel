@@ -100,6 +100,13 @@ class AppSettings(BaseSettings):
     # JSON spec is hot-reloaded.
     tools_spec_watch: bool = Field(default=True, alias="SIEBEL_TOOLS_SPEC_WATCH")
 
+    # -- Authentication --------------------------------------------------------
+    # Path to the JSON auth config selecting the Siebel-side auth mode
+    # (sso_header / oauth2). Empty = the 0.2.2 behaviour (sso_header, treated
+    # as dev) plus a startup warning. Read once at startup, never hot-reloaded;
+    # see auth_config.py and docs/auth-config.md.
+    auth_config_path: str = Field(default="", alias="SIEBEL_AUTH_CONFIG")
+
     # -- Secrets (prefixed to stay consistent with SIEBEL_ namespace) ---------
     brave_search_api_key: str = ""
     # Bearer token guarding the HTTP/SSE server. Accepts both MCP_API_TOKEN
