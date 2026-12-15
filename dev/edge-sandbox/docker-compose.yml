@@ -1,0 +1,52 @@
+# Local edge sandbox — see README.md. Placeholders only; not part of the
+# server package. TLS everywhere the oauth2 mode requires it (self-signed
+# demo certs); the compose network carries the internal https traffic.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    command: ["start-dev", "--import-realm", "--http-enabled=true", "--https-port=8443"]
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: sandbox-admin
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/realm-placeholder.json:/opt/keycloak/data/import/realm-placeholder.json:ro
+    ports:
+      - "8443:8443"
+    networks: [sandbox]
+
+  edge:
+    # Placeholder edge: nginx in bearer-forwarding mode. A real deployment
+    # uses oauth2-proxy with --pass-authorization-header or an equivalent
+    # gateway that forwards the USER's token (see docs/deployment-edge.md).
+    image: nginx:latest
+    volumes:
+      - ./nginx-placeholder.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8444:443"
+    depends_on: [keycloak, mcp-siebel]
+    networks: [sandbox]
+
+  mcp-siebel:
+    build:
+      context: ../..
+      dockerfile: dev/edge-sandbox/Dockerfile
+    environment:
+      SIEBEL_AUTH_CONFIG: /config/auth-config.json
+      SIEBEL_OAUTH_CLIENT_SECRET: sandbox-mcp-siebel-secret
+      SIEBEL_BASE_URL: http://siebel-mock:8490/siebel/v1.0
+      SIEBEL_MCP_MODE: gateway
+    volumes:
+      - ./auth-config.json:/config/auth-config.json:ro
+    depends_on: [siebel-mock]
+    networks: [sandbox]
+
+  siebel-mock:
+    build:
+      context: .
+      dockerfile: siebel-mock.Dockerfile
+    networks: [sandbox]
+
+networks:
+  sandbox: {}

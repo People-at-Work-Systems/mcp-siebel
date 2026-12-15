@@ -102,9 +102,28 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 }
 ```
 
-The first tool to call is `authenticate` with the user's Siebel username and
-password; it returns a `session_id` that every subsequent tool call takes as its
-`session_id` argument.
+**Security note (SSO header mode).** Up to and including 0.2.2 there is one
+sign-in mode: the `authenticate` tool sets the caller-supplied username in a
+trusted SSO header (`SIEBEL_SSO_HEADER`, default `SBL_USER`) and Siebel accepts
+it without verifying it against an IdP — the password is only checked for
+presence, never against Siebel. That mode is for **evaluation, development and
+test only**: anyone who can reach the server (or knows the API token) can act
+as any Siebel user. In 0.2.3 it is explicitly labelled `sso_header` and refused
+in `environment: prod`.
+
+**Personal sign-in (oauth2 mode, 0.2.3).** For production, mcp-siebel runs
+behind your OAuth edge (Keycloak + reverse proxy, oauth2-proxy, a gateway, or
+a host application). Every request carries the user's verified access token;
+the server checks it itself and obtains a per-user Siebel token (token exchange
+or forward), and every downstream Siebel call runs with that person's
+visibility and permissions. Configure it with a JSON auth file — see
+[`docs/auth-config.md`](docs/auth-config.md) and
+[`docs/deployment-edge.md`](docs/deployment-edge.md).
+
+Without an auth config the 0.2.2 behaviour stays: in `sso_header` mode the
+first tool to call is `authenticate` with the user's Siebel username and
+password; it returns a `session_id` that every subsequent tool call takes as
+its `session_id` argument.
 
 ## HTTP/SSE mode
 
@@ -112,23 +131,35 @@ Run the server (requires the `[http]` extra):
 
 ```bash
 mcp-siebel-http          # uvicorn on 0.0.0.0:8201
+mcp-siebel-http --auth-config /path/to/auth-config.json
 ```
 
-Point Claude Desktop at it via [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
+Two transports, chosen by the auth mode:
 
-```json
-{
-  "mcpServers": {
-    "siebel": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8201/sse"]
+- **Streamable HTTP at `/mcp`** — the MCP transport for production; in
+  `oauth2` mode every request needs the verified bearer token, transport
+  sessions are bound to the person, and RFC 9728 metadata is published for
+  MCP discovery. Point Claude Desktop at it via
+  [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
+
+  ```json
+  {
+    "mcpServers": {
+      "siebel": {
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://mcp.example.com/mcp"]
+      }
     }
   }
-}
-```
+  ```
 
-REST surface: `GET /health`, `GET /tools`, `POST /tools/{name}`,
-`POST /sessions`, `GET /sessions/{id}`, `GET /sse`, `POST /messages/`.
+- **Legacy SSE (`GET /sse`, `POST /messages/`)** — served in `sso_header` mode
+  only (never in `oauth2` mode).
+
+REST surface (host applications; request/response shape unchanged in both
+modes): `GET /health`, `GET /tools`, `POST /tools/{name}`, `POST /sessions`,
+`GET /sessions/{id}`, `GET /tools/events`. In `oauth2` mode every protected
+route needs the verified bearer token; `MCP_API_TOKEN` alone grants nothing.
 
 ## Configuration
 

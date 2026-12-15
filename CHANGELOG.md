@@ -4,6 +4,59 @@ All notable changes to mcp-siebel are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — 0.2.3: personal Siebel sign-in (OAuth2) and responsibilities
+
+### Added
+- **Auth config file (`SIEBEL_AUTH_CONFIG`)** selecting the Siebel-side auth mode:
+  `sso_header` (the 0.2.2 trusted-header behaviour, dev only) or `oauth2`
+  (personal sign-in behind the OAuth edge). Read once at startup with fail-closed
+  rules (prod+sso_header, non-HTTPS, TLS verification off in prod, demo mode and
+  stdio+oauth2 all refuse to start); secrets are referenced by env-var name and
+  never appear in a repr, log or error message. `--auth-config` as a CLI
+  alternative on `mcp-siebel-http`. Bundled JSON schema; `/health` reports the
+  mode and environment. See `docs/auth-config.md`.
+- **oauth2 mode**: the edge forwards the user's access token; the server verifies
+  it itself (JWKS signature, issuer, expiry, audience, scopes, typ=Bearer — ID
+  tokens and its own client-credentials token rejected). Streamable HTTP at
+  `/mcp` is the production MCP transport (sessions bound to the principal); the
+  REST surface keeps its exact request/response shape with the same token
+  verification replacing `MCP_API_TOKEN`; the legacy SSE transport is not served.
+  RFC 9728 protected-resource metadata published unless the edge handles MCP
+  authorization. Per-user Siebel token via RFC 8693 token exchange (verified:
+  same sub, audience, no lifetime/scope growth) or forward (audience-checked) —
+  never a fallback to a shared or technical identity. `pyjwt[crypto]` is now an
+  explicit `[http]` dependency.
+- **`get_employee_responsibilities`** (enabled: false, operator opt-in, no
+  arguments): the signed-in user's visible responsibility names — identity from
+  the verified session, exact-login search with `ViewMode`, uniqueness before
+  use, diagnostic child pagination (duplicate/regressing/unusable cursors
+  reported, truncation flagged), error classes distinguished (no blanket
+  "404 = user not found"). Mapping is the documented `SIEBEL_EMPLOYEE_*` config
+  surface; `ViewMode` is an opt-in query parameter (0.2.2 request shapes
+  unchanged).
+
+### Security
+- `sso_header` mode is documented as non-production (README, docs, system
+  prompt): it trusts a caller-supplied username and never checks the password
+  against Siebel. Refused in `environment: prod`.
+- Session ownership: in oauth2 mode a session id alone grants nothing — REST
+  sessions are bound to the verified principal, streamable sessions to
+  `(principal, Mcp-Session-Id)`, and a foreign principal gets the same answer as
+  an unknown session. DELETE on `/mcp` releases the per-user Siebel client,
+  caches and session-scoped tokens.
+- Siebel client hardening: 401 retries are GET-only and one-shot after a fresh
+  exchange (writes are never replayed — closing the previous sso-mode POST/PUT/
+  DELETE replay); error bodies are truncated and token/secret material masked in
+  the logs; a global request gate caps the process-wide load to Siebel.
+- The registry forces an empty session-tool schema in oauth2 mode on every
+  (re)load — an operator spec cannot re-open identity arguments.
+
+### Notes
+- Gate 0 dependencies (edge, client, Keycloak token exchange, Siebel OAuth
+  inbound, identity mapping) are documented in `docs/deployment-edge.md`;
+  the local edge sandbox lives under `dev/edge-sandbox/`. Live acceptance on a
+  real Siebel is pending and tracked separately from the automated suite.
+
 ## [0.2.2] - 2026-11-05
 
 Tool-set gaps: three new tools (two enabled by default, one fail-closed), each

@@ -198,6 +198,21 @@ mcp-siebel-http   # listens on 0.0.0.0:8201; MCP SSE stream at /sse
 # Optionally guard it:  MCP_API_TOKEN=secret mcp-siebel-http
 ```
 
+**Two transports.** In `sso_header` mode (the 0.2.2 default) the legacy SSE
+stream at `/sse` is served. In `oauth2` mode (personal sign-in, 0.2.3) the
+MCP transport is **Streamable HTTP at `/mcp`**, every request needs the
+verified bearer token from your OAuth edge, and the legacy SSE endpoints are
+not served. Configure the mode with `SIEBEL_AUTH_CONFIG`
+([docs/auth-config.md](auth-config.md)); the edge setup is in
+[docs/deployment-edge.md](deployment-edge.md). `mcp-remote` version `x.y.z`
+or newer is required for the Streamable HTTP + OAuth flow; pin the version
+you tested (no compatibility promise for untested clients).
+
+> **Personal sign-in note.** Compatibility of a given MCP client with the
+> Streamable HTTP + OAuth (authorization code + PKCE) flow is a per-client
+> property. The local edge sandbox (`dev/edge-sandbox/`) exercises the whole
+> path with `mcp-remote` before any production client is pointed at it.
+
 ### Claude Desktop (via `mcp-remote` bridge)
 
 Claude Desktop speaks stdio, so bridge the remote SSE endpoint with
