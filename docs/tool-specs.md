@@ -480,10 +480,12 @@ loop, an external HTTP call):
    limits, names) lives in the spec, is visible to operators, and is
    hot-reloaded with it. Offer a module-level
    `validate_options(options: dict) -> None` (raise `ValueError` on invalid
-   values): the loader calls it on every load, fail-closed — an invalid block
-   aborts the first load (non-zero exit) and a failed reload keeps the last
-   valid tool set. The `options` of a call and its handler always come from the
-   same spec version.
+   values): the loader calls it on **every** load of the entry, fail-closed —
+   also when the entry carries no `options` block at all (then with `{}`), so
+   a handler can enforce required options at load time. An invalid block (or a
+   missing one the handler requires) aborts the first load (non-zero exit)
+   and a failed reload keeps the last valid tool set. The `options` of a call
+   and its handler always come from the same spec version.
 4. **A code change requires a restart** — only the JSON spec is hot-reloaded;
    handler modules are imported once. (Adding a brand-new handler module also
    requires a restart; the resolver imports it by name.)

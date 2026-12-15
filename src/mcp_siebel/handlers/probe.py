@@ -12,8 +12,9 @@ Siebel call.
 ``validate_options`` is the load-time fixture for the ``options`` contract:
 one string key ``marker``, optional but non-empty when present, no unknown
 keys — so the tests can exercise a handler that rejects bad options
-fail-closed. It is only called for entries that actually carry an ``options``
-block.
+fail-closed. It runs on EVERY load of a python-kind entry pointing at this
+module — with ``{}`` when the entry carries no ``options`` block, which this
+validator accepts (the probe tool loads with and without a block).
 
 No tool names live in framework code; this is a handler module (the escape
 hatch), not framework. The tool that uses it is defined in the test spec, not

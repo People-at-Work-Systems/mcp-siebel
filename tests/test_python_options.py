@@ -182,6 +182,7 @@ async def test_options_only_change_reaches_handler_without_restart(tmp_path) -> 
     registry = _registry(path)
     notified: list[object] = []
     registry.subscribe(lambda snapshot: notified.append(snapshot))
+    version_before = registry.snapshot().spec_version
     assert _text_of(await registry.call("probe", {}, None)) == "v1"
 
     # v2 changes ONLY the options block — nothing clients see.
@@ -203,7 +204,7 @@ async def test_options_only_change_reaches_handler_without_restart(tmp_path) -> 
     assert _text_of(await registry.call("probe", {}, None)) == "v2"
     # …while the exposed-list identity and the client-facing notifications
     # stay untouched (clients see neither options nor any list change).
-    assert registry.snapshot().spec_version == registry.snapshot().spec_version
+    assert registry.snapshot().spec_version == version_before
     assert not notified, "an options-only change must not fire tools/list_changed"
 
 
@@ -300,3 +301,143 @@ def test_appsettings_has_no_employee_fields() -> None:
     AppSettings must not grow it back."""
     offenders = [name for name in AppSettings.model_fields if name.startswith("employee_")]
     assert not offenders, f"employee_* settings reappeared: {offenders}"
+
+
+# --------------------------------------------------------------------------- #
+# validate_options runs on every load — also without an options block
+# --------------------------------------------------------------------------- #
+
+
+def _responsibilities_entry(enabled: bool = True, options: dict | None = None) -> dict[str, object]:
+    """A python-kind entry for the responsibilities handler, with a marker for
+    the missing-block cases: the handler's validate_options enforces its
+    required mapping keys."""
+    entry: dict[str, object] = {
+        "description": "responsibilities",
+        "kind": "python",
+        "enabled": enabled,
+        "handler": "mcp_siebel.handlers.responsibilities:_get_employee_responsibilities",
+        "input_schema": {"type": "object", "properties": {}},
+    }
+    if options is not None:
+        entry["options"] = options
+    return entry
+
+
+def _valid_responsibilities_options() -> dict[str, object]:
+    return {
+        "business_object": "Employee ERM",
+        "business_component": "Employee",
+        "child_component": "Responsibility",
+        "login_field": "Login Name",
+        "id_field": "Id",
+        "name_field": "Name",
+        "view_mode": "Organization",
+    }
+
+
+def test_responsibilities_without_options_is_a_load_error(tmp_path) -> None:
+    """An operator spec that enables the tool but omits the options block must
+    fail at load time (fail closed), not with a KeyError at the first call."""
+    path = tmp_path / "spec.json"
+    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"], "tool": _responsibilities_entry()})
+    with pytest.raises(_SpecError) as excinfo:
+        _registry(path)
+    assert "tool" in str(excinfo.value)
+    assert "business_object" in str(excinfo.value)
+
+
+def test_responsibilities_with_empty_options_is_a_load_error(tmp_path) -> None:
+    path = tmp_path / "spec.json"
+    _write_spec(
+        path,
+        {"authenticate": _bundled_tools()["authenticate"], "tool": _responsibilities_entry(options={})},
+    )
+    with pytest.raises(_SpecError) as excinfo:
+        _registry(path)
+    assert "business_object" in str(excinfo.value)
+
+
+async def test_reload_with_removed_options_keeps_last_valid(tmp_path) -> None:
+    """Hot-reload: dropping a required options block fails the reload — the
+    last valid set keeps serving and calls still work."""
+    path = tmp_path / "spec.json"
+    _write_spec(
+        path,
+        {
+            "authenticate": _bundled_tools()["authenticate"],
+            "tool": _responsibilities_entry(options=_valid_responsibilities_options()),
+            "probe": _probe_entry({"marker": "still-serving"}),
+        },
+    )
+    registry = _registry(path)
+    assert _text_of(await registry.call("probe", {}, None)) == "still-serving"
+
+    path.write_text(
+        json.dumps(
+            {
+                "$defs": _bundled_defs(),
+                "tools": {
+                    "authenticate": _bundled_tools()["authenticate"],
+                    "tool": _responsibilities_entry(),  # options block removed
+                    "probe": _probe_entry({"marker": "should-not-load"}),
+                },
+            },
+            sort_keys=True,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    _bump_mtime(path)
+    registry.reload()
+    assert _text_of(await registry.call("probe", {}, None)) == "still-serving"
+
+
+async def test_probe_without_options_still_loads(tmp_path) -> None:
+    """The probe validator accepts {} — a python tool without an options block
+    keeps loading (validate_options only enforces what the handler requires)."""
+    path = tmp_path / "spec.json"
+    _write_spec(
+        path,
+        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry()},
+    )
+    registry = _registry(path)
+    assert _text_of(await registry.call("probe", {}, None)) == "(none)"
+
+
+async def test_handler_without_validate_options_loads_with_and_without_options(tmp_path) -> None:
+    """A module that offers no validate_options is never called — entries with
+    and without an options block load exactly as before."""
+    path = tmp_path / "spec.json"
+    entry_with = {
+        "description": "no validator",
+        "kind": "python",
+        "enabled": True,
+        "handler": "mcp_siebel.handlers.records:_aggregate_data",
+        "options": {"anything": "goes-unvalidated"},
+        "input_schema": {"type": "object", "properties": {}},
+    }
+    entry_without = {k: v for k, v in entry_with.items() if k != "options"}
+    _write_spec(
+        path,
+        {"authenticate": _bundled_tools()["authenticate"], "with_block": entry_with, "without_block": entry_without},
+    )
+    registry = _registry(path)
+    assert registry._tools["with_block"].options == {"anything": "goes-unvalidated"}
+    assert registry._tools["without_block"].options == {}
+
+
+def test_disabled_tool_with_invalid_options_is_a_load_error(tmp_path) -> None:
+    """enabled: false does not bypass load-time validation — a disabled tool
+    with an invalid options block fails the load like any other entry (the
+    loader validates every entry, exposed or not)."""
+    path = tmp_path / "spec.json"
+    _write_spec(
+        path,
+        {
+            "authenticate": _bundled_tools()["authenticate"],
+            "off": {**_probe_entry({"marker": ""}), "enabled": False},
+        },
+    )
+    with pytest.raises(_SpecError, match="invalid options"):
+        _registry(path)

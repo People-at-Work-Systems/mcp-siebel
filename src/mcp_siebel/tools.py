@@ -391,21 +391,22 @@ def _assemble_python(entry: dict[str, Any], name: str) -> ToolHandler:
         handler = _resolve_handler(entry["handler"])
     except _SpecError as exc:
         raise _SpecError(f"handler error in {name!r}: {exc}") from exc
-    # Fail-closed, load-time validation of the optional ``options`` block: a
-    # handler module may offer ``validate_options(options) -> None`` raising
-    # ValueError on invalid values. Reached through the resolved handler's own
-    # module (the existing importlib path) — the framework never statically
-    # imports from mcp_siebel.handlers. A deep copy goes in, so a mutating
-    # validator can't corrupt the entry being loaded.
-    options = entry.get("options")
-    if options:
-        module = sys.modules.get(handler.__module__)
-        validator = getattr(module, "validate_options", None) if module is not None else None
-        if validator is not None:
-            try:
-                validator(deepcopy(options))
-            except (ValueError, TypeError) as exc:
-                raise _SpecError(f"invalid options for {name!r}: {exc}") from exc
+    # Fail-closed, load-time validation: a handler module may offer
+    # ``validate_options(options) -> None`` raising ValueError on invalid
+    # values. Called on EVERY load — including entries without an ``options``
+    # block (then with ``{}``) — so a handler that requires options rejects a
+    # spec that omits them at load time instead of failing at the first call.
+    # Reached through the resolved handler's own module (the existing importlib
+    # path) — the framework never statically imports from
+    # mcp_siebel.handlers. A deep copy goes in, so a mutating validator can't
+    # corrupt the entry being loaded.
+    module = sys.modules.get(handler.__module__)
+    validator = getattr(module, "validate_options", None) if module is not None else None
+    if validator is not None:
+        try:
+            validator(deepcopy(entry.get("options") or {}))
+        except (ValueError, TypeError) as exc:
+            raise _SpecError(f"invalid options for {name!r}: {exc}") from exc
     return handler
 
 
