@@ -107,8 +107,11 @@ class SiebelClient:
         verify_tls: bool = True,
         ca_bundle: str = "",
         on_success: Any | None = None,
+        repository_workspace: str = "MAIN",
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        # Siebel workspace whose repository describe_repository_bc reads.
+        self.repository_workspace = repository_workspace
         self.auth_mode = auth_mode
         self.username = username
         self.password = password
@@ -556,29 +559,105 @@ class SiebelClient:
             query_params=params,
         )
 
+    # Repository field attributes read from the workspace API, and the keys the
+    # repository renderers expect (the shape the older paths returned).
+    _REPO_FIELD_MAP: dict[str, str] = {
+        "Name": "Name",
+        "Type": "Type",
+        "Text Length": "Length",
+        "Required": "Required",
+        "Read Only": "ReadOnly",
+        "Calculated": "Calculated",
+        "Pre Default Value": "PreDefaultValue",
+        "Post Default Value": "PostDefaultValue",
+        "PickList Type Value": "LOVType",
+        "PickList": "PickList",
+        "Join": "JoinName",
+    }
+    # Upper bound on pages read from the repository (100 fields each). Account
+    # has about 900 active fields on a 26.x sample DB.
+    _REPO_MAX_PAGES = 30
+
+    async def _repository_fields(self, business_component: str, field_names: list[str] | None) -> list[dict[str, Any]]:
+        """Active fields of a BC from the repository resource API:
+        GET /workspace/{ws}/Business Component/{bc}/Field. Each row carries the
+        field's pick list and, for an LOV-backed pick list, its LOV type
+        ('PickList Type Value'), so get_list_of_values can be called with it.
+        Works with the ``workspace`` scope for ordinary users (no admin role)."""
+        bc = _enc(business_component)
+        search = "[Inactive]='N'"
+        if field_names:
+            names = " OR ".join("[Name]='{}'".format(n.replace("'", "''")) for n in field_names)
+            search = f"{search} AND ({names})"
+        rows: list[dict[str, Any]] = []
+        start = 0
+        for _page in range(self._REPO_MAX_PAGES):
+            try:
+                result = await self._request(
+                    "GET",
+                    f"/workspace/{_enc(self.repository_workspace)}/Business Component/{bc}/Field",
+                    query_params={
+                        "searchspec": search,
+                        "fields": ",".join(self._REPO_FIELD_MAP),
+                        "PageSize": "100",
+                        "StartRowNum": str(start),
+                        "uniformresponse": "y",
+                    },
+                )
+            except SiebelError as exc:
+                if exc.status_code == 404:  # Siebel's "no rows": nothing (more) matched
+                    break
+                raise
+            items = result.get("items") if isinstance(result, dict) else None
+            if not isinstance(items, list):
+                break
+            rows += [{new: item.get(old, "") for old, new in self._REPO_FIELD_MAP.items()} for item in items]
+            if len(items) < 100:
+                break
+            start += 100
+        return rows
+
     async def describe_repository_bc(
-        self, business_object: str, business_component: str
+        self, business_object: str, business_component: str, field_names: list[str] | None = None
     ) -> list[dict[str, Any]]:
         """Return full field metadata from the Siebel workspace repository.
 
         Richer than describe_bc: includes pre/post defaults, LOV types,
         calculated flags, join info, and fields that only appear in searchspec.
 
-        Tries the workspace metadata API first (Siebel 17+/26.x). Falls back
-        to querying the Repository Business Component Field BC via the data API
-        on older or restricted instances.
+        Tries the repository resource API first (Siebel 26.x, see
+        ``_repository_fields``); ``field_names`` limits the result to those
+        fields. Then the older workspace metadata path, then the Repository
+        Business Component Field BC via the data API. When every path fails
+        with a Siebel error, the last error is raised, so the tool reports a
+        failure instead of "no metadata found". An empty list means a path
+        answered and found nothing.
         """
         bo = _enc(business_object)
         bc = _enc(business_component)
+        last_error: SiebelError | None = None
 
-        # Primary: workspace metadata endpoint (returns all repository fields)
+        # Primary (26.x): repository resource API.
+        try:
+            rows = await self._repository_fields(business_component, field_names)
+            log.debug("describe_repository %s: %d fields (repository resource API)", business_component, len(rows))
+            return rows
+        except SiebelError as exc:
+            last_error = exc
+            log.info("describe_repository %s: repository resource API failed (%s)", business_component, exc)
+
+        # Older path: workspace metadata endpoint (returns all repository fields).
+        # Not available on 26.x ("'fields' is an invalid Siebel repository object").
         for workspace in ("MAIN", "main"):
             try:
                 result = await self._request("GET", f"/workspace/{workspace}/BO/{bo}/BC/{bc}/fields")
                 items = result.get("items") if isinstance(result, dict) else None
                 if isinstance(items, list) and items:
                     return items
-            except SiebelError:
+            # except SiebelError:
+            #     continue
+            except SiebelError as exc:
+                last_error = exc
                 continue
 
         # Fallback: query Repository Field BC through the standard data API
@@ -599,9 +678,14 @@ class SiebelClient:
                 },
             )
             return result.get("items") or []
-        except SiebelError:
-            pass
+        # except SiebelError:
+        #     pass
+        except SiebelError as exc:
+            last_error = exc
 
+        # return []
+        if last_error is not None:
+            raise last_error
         return []
 
     async def call_business_service(self, service: str, method: str, inputs: Any) -> Any:

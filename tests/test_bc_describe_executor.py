@@ -285,9 +285,8 @@ async def test_describe_repository_empty_fields_prose(tmp_path) -> None:
     reg = _reg(tmp_path, {"x": _describe(source="repository", render="repository_prose", bo_schema=True)})
     resp = await reg.call("x", {"business_object": "Account"}, _auth(_cache(), _client(repo_fields=[])))
     assert resp["content"][0]["text"] == (
-        "No repository metadata found for Account/Account. "
-        "The workspace metadata API may not be accessible. "
-        "Use describe_business_object for the REST field list instead."
+        "No repository fields found for Account/Account. "
+        "Check the field names, or use describe_business_object for the REST field list."
     )
 
 
@@ -301,7 +300,7 @@ async def test_describe_repository_json(tmp_path) -> None:
         "business_component": "Account",
         "fields": [
             {
-                "name": "Name", "type": "Text", "lov_type": "", "required": True,
+                "name": "Name", "type": "Text", "lov_type": "", "pick_list": "", "required": True,
                 "read_only": False, "calculated": False, "max_length": 30,
             }
         ],

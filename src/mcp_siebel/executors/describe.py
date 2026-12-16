@@ -147,7 +147,14 @@ async def execute_bc_describe(args: dict[str, Any], ctx: ToolContext, options: d
         )
 
     # repository
-    fields = await auth.client.describe_repository_bc(resolved, bc)
+    # fields = await auth.client.describe_repository_bc(resolved, bc)
+    # A Siebel error on every repository path is reported as an error result,
+    # not rendered as "no repository metadata found".
+    field_names = effective.get("field_names") or None
+    try:
+        fields = await auth.client.describe_repository_bc(resolved, bc, field_names)
+    except SiebelError as exc:
+        return _error_result(exc)
     return RENDERERS[render]({"business_object": resolved, "business_component": bc, "fields": fields})
 
 

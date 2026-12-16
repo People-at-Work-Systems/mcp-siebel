@@ -72,6 +72,9 @@ class AppSettings(BaseSettings):
     # list_rest_enabled_components when no business_object is given. Each BO costs
     # one REST describe call, so this bounds the N+1 worst case.
     discovery_max_business_objects: int = Field(default=100, ge=1, le=500)
+    # Siebel workspace whose repository describe_repository reads (repository
+    # resource API, /workspace/<name>/Business Component/<bc>/Field).
+    repository_workspace: str = "MAIN"
 
     # -- Demo mode ------------------------------------------------------------
     demo_enabled: bool = False

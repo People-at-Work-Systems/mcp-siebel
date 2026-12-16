@@ -256,9 +256,8 @@ async def test_describe_repository_empty_fields() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_repository", {"business_object": "Account"}, _auth_session(cache, client))
     assert resp["content"][0]["text"] == (
-        "No repository metadata found for Account/Account. "
-        "The workspace metadata API may not be accessible. "
-        "Use describe_business_object for the REST field list instead."
+        "No repository fields found for Account/Account. "
+        "Check the field names, or use describe_business_object for the REST field list."
     )
 
 
@@ -310,6 +309,7 @@ async def test_describe_repository_json() -> None:
                 "name": "Name",
                 "type": "Text",
                 "lov_type": "ACCOUNT_STATUS",
+                "pick_list": "",
                 "required": True,
                 "read_only": False,
                 "calculated": False,
@@ -319,6 +319,7 @@ async def test_describe_repository_json() -> None:
                 "name": "Status",
                 "type": "Text",
                 "lov_type": "",
+                "pick_list": "",
                 "required": False,
                 "read_only": False,
                 "calculated": False,

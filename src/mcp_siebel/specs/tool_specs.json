@@ -392,7 +392,7 @@
       }
     },
     "describe_repository": {
-      "description": "Query Siebel repository metadata for the full field list of a Business Component: pre/post default values, LOV picklist types, calculated field flags, join info, and fields that are valid in searchspec/sort_spec but not returned by the REST data API. Call this when you need a field not listed by describe_business_object, before create/update to check required fields and their defaults, and whenever you are unsure about a field name or picklist. Fields listed here but not by describe_business_object may be used only in searchspec/sort_spec, never in 'fields'; tell the user such a field cannot be shown.",
+      "description": "Query Siebel repository metadata for the fields of a Business Component: type, length, required/read-only/calculated flags, the LOV type of picklist fields, pick list, join, pre/post default values, and fields that are valid in searchspec/sort_spec but not returned by the REST data API. To find the allowed values of a field (for a filter or a write), call this with field_names, then call get_list_of_values with the field's LOV type. Also call it when you need a field not listed by describe_business_object, and before create/update to check required fields and their defaults. Fields listed here but not by describe_business_object may be used only in searchspec/sort_spec, never in 'fields'; tell the user such a field cannot be shown.",
       "kind": "bc_describe",
       "enabled": true,
       "render": "repository_prose",
@@ -404,6 +404,14 @@
           },
           "business_object": {
             "$ref": "#/$defs/business_object"
+          },
+          "field_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "description": "Optional: only these fields (exact repository field names, e.g. ['Account Status']). Pass them whenever you know which fields you need: a full Business Component can have several hundred fields."
           }
         },
         "required": [
@@ -426,6 +434,14 @@
           },
           "business_object": {
             "$ref": "#/$defs/business_object"
+          },
+          "field_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "description": "Optional: only these fields (exact repository field names, e.g. ['Account Status']). Pass them whenever you know which fields you need: a full Business Component can have several hundred fields."
           }
         },
         "required": [

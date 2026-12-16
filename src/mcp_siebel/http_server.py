@@ -310,6 +310,7 @@ def _ensure_session_client(session: SessionContext) -> None:
         max_concurrent_requests=settings.max_concurrent_requests,
         verify_tls=settings.verify_tls,
         ca_bundle=settings.ca_bundle,
+        repository_workspace=settings.repository_workspace,
         on_success=lambda: setattr(session, "siebel_confirmed", True),
     )
     session.cache = SchemaCache(session.client)
