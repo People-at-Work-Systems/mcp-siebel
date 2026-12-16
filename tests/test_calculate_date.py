@@ -82,5 +82,9 @@ async def test_error_lists_supported_forms() -> None:
 async def test_range_answer_has_searchspec_hint() -> None:
     ctx = SimpleNamespace(settings=AppSettings())
     resp = await _calculate_date({"expression": "this week"}, ctx)  # type: ignore[arg-type]
-    assert "From " in resp["content"][0]["text"]
-    assert "23:59:59" in resp["content"][0]["text"]
+    text = resp["content"][0]["text"]
+    assert "From " in text
+    assert '23:59:59"' in text
+    # Placeholder, not a field-like name; double quotes like get_query_syntax.
+    assert "[FIELD_NAME] >= \"" in text
+    assert "[Field]" not in text and "'" not in text

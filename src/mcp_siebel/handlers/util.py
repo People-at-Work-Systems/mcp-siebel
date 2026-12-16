@@ -158,9 +158,15 @@ async def _calculate_date(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
     start, end = resolved
     if end is None:
         return _text(_fmt(start))
+    # return _text(
+    #     f"From {_fmt(start)} to {_fmt(end)}. "
+    #     f"In a searchspec: [Field] >= '{start:%m/%d/%Y}' AND [Field] <= '{end:%m/%d/%Y} 23:59:59'"
+    # )
+    # Same placeholder and quoting as the query syntax reference: "[Field]" read
+    # like a real field name, and single quotes contradicted it.
     return _text(
-        f"From {_fmt(start)} to {_fmt(end)}. "
-        f"In a searchspec: [Field] >= '{start:%m/%d/%Y}' AND [Field] <= '{end:%m/%d/%Y} 23:59:59'"
+        f"From {_fmt(start)} to {_fmt(end)}. In a searchspec, with FIELD_NAME replaced by the real date field: "
+        f'[FIELD_NAME] >= "{start:%m/%d/%Y}" AND [FIELD_NAME] <= "{end:%m/%d/%Y} 23:59:59"'
     )
 
 
