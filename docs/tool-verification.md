@@ -27,7 +27,7 @@ not called live), **fixed** (wrong before this review, corrected).
 | describe_repository | yes | fixed | ok | fixed | n/a | fixed | ok | CR-6: new repository API path, `field_names`, LOV type. |
 | describe_repository_json | yes | fixed | ok | fixed | n/a | ok | ok | CR-6. |
 | get_list_of_values | yes | ok | ok | ok | ok | ok | ok | |
-| get_query_syntax | yes | ok | ok | ok | n/a | n/a | ok | |
+| get_query_syntax | yes | fixed | ok | ok | n/a | n/a | ok | Sort syntax and no IN added (F4, F5). |
 | get_record | yes | ok | ok | ok | n/a | fixed | ok | |
 | get_record_with_children | yes | ok | n/a | ok | n/a | fixed | ok | See finding F2. |
 | list_business_objects | yes | ok | n/a | ok | n/a | ok | ok | |
@@ -36,7 +36,7 @@ not called live), **fixed** (wrong before this review, corrected).
 | query_all_records | yes | ok | ok | ok | ok | fixed | ok | Row count for Country = USA matched Siebel. |
 | query_child_records | yes | ok | ok | ok | n/a | ok | ok | |
 | query_child_records_json | yes | ok | ok | ok | n/a | ok | ok | |
-| query_data | yes | ok | ok | ok | n/a | fixed | ok | See finding F1. |
+| query_data | yes | fixed | ok | fixed | n/a | fixed | ok | Findings F1, F4, F5. |
 | query_records_json | yes | ok | ok | ok | n/a | ok | ok | |
 | siebel_usage_guide | yes | ok | ok | ok | n/a | n/a | ok | |
 | create_child_record | no | ok | ok | not run | n/a | fixed | ok | |
@@ -76,6 +76,27 @@ quote (`[Name] = 'abc`) returns HTTP 404 "There is no data for the requested
 resource", exactly like a query with no matches. mcp-siebel cannot tell the
 two apart. An unknown field name returns HTTP 500 and becomes an error result
 correctly.
+
+**F4. sort_spec in SQL form was silently ignored.** Siebel REST honours only
+`Field:asc` / `Field:desc` (any case), a bare field (ascending), and comma
+lists of those. `Created DESC` and `Created(DESCENDING)` return HTTP 200 in the
+default order, and the spec's own example was `'Created DESC'`. A "5 most
+recent" question came back with records from 1999 while the newest were from
+2026. Fixed: the client rewrites the SQL forms (upper-case keyword only, so a
+field like "Short Desc" is untouched), and the spec and `get_query_syntax`
+show the right syntax.
+
+**F5. No IN / NOT IN in searchspecs.** Siebel rejects them as an invalid search
+specification (SBL-DAT-00501). The model reached for `NOT IN (...)` after
+correctly reading the Status LOV. `get_query_syntax` now says so and gives the
+OR / `<>` form.
+
+**F6. Model behaviour the spec can only steer.** Guessing picklist values
+(`[Status] = 'Open'`, `[Type] = 'Service Request'`) and standing in another
+Business Object for one that is not REST-enabled. Two rules were added to
+`siebel_usage_guide`. Counting rows itself instead of calling `count_records`
+(one off-by-one in a per-country table) is already forbidden there and still
+happens occasionally.
 
 ## How this is kept true
 
