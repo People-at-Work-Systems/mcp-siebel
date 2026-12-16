@@ -57,6 +57,7 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import AnyHttpUrl, BaseModel, Field
@@ -186,7 +187,13 @@ async def _list_tools(
     broadcaster.add(getattr(ctx, "session", None))  # capture for tools/list_changed
     return ListToolsResult(
         tools=[
-            Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"])
+            # Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"])
+            Tool(
+                name=t["name"],
+                description=t["description"],
+                input_schema=t["input_schema"],
+                annotations=ToolAnnotations.model_validate(t["annotations"]) if t.get("annotations") else None,
+            )
             for t in registry.list_tools()
         ]
     )

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mcp-siebel.dev/schemas/tool_specs.schema.json",
   "title": "mcp-siebel tool spec",
-  "description": "JSON Schema for src/mcp_siebel/specs/tool_specs.json. Describes the top-level sections ($defs, preferred_fields, tools), the fields common to every entry (description, kind, enabled, establishes_session, input_schema), and the per-kind options validated with if/then on 'kind'. This is an authoring aid for editors (autocomplete + validation); the loader's runtime validation remains the source of truth \u2014 a spec that passes this schema may still be rejected by the loader (e.g. a render from the wrong family for a kind's mode/source/result, a handler that does not resolve, or a cross-field rule this schema does not express).",
+  "description": "JSON Schema for src/mcp_siebel/specs/tool_specs.json. Describes the top-level sections ($defs, preferred_fields, tools), the fields common to every entry (description, kind, enabled, establishes_session, annotations, input_schema), and the per-kind options validated with if/then on 'kind'. This is an authoring aid for editors (autocomplete + validation); the loader's runtime validation remains the source of truth \u2014 a spec that passes this schema may still be rejected by the loader (e.g. a render from the wrong family for a kind's mode/source/result, a handler that does not resolve, or a cross-field rule this schema does not express).",
   "type": "object",
   "required": [
     "tools"
@@ -125,6 +125,28 @@
         "establishes_session": {
           "type": "boolean",
           "description": "True for the single tool the transports call to create a session. Exactly one entry must set this; it must also be enabled (checked by the loader)."
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "MCP tool annotations sent to clients in tools/list (hints only). Merged over the kind's defaults: bc_query, bc_read, bc_describe and static_text are read-only; bc_upsert is a non-destructive write; bc_delete is destructive. python entries get no default and should state their own. ChatGPT asks the user to confirm every call to a tool without readOnlyHint: true.",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "readOnlyHint": {
+              "type": "boolean"
+            },
+            "destructiveHint": {
+              "type": "boolean"
+            },
+            "idempotentHint": {
+              "type": "boolean"
+            },
+            "openWorldHint": {
+              "type": "boolean"
+            }
+          }
         },
         "input_schema": {
           "$ref": "#/$defs/inputSchema"

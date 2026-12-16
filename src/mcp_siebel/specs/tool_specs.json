@@ -121,6 +121,10 @@
       "description": "Compute an exact sum, avg, min, max or count over all records matching an optional searchspec, server-side. Use this for every numeric calculation over Siebel data; never compute, estimate or reuse such numbers yourself. 'field' must be a numeric field returned by describe_business_object.",
       "kind": "python",
       "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.records:_aggregate_data",
       "input_schema": {
         "properties": {
@@ -155,6 +159,10 @@
       "description": "Start a Siebel session for the user. Call this before any other Siebel tool and pass the returned session_id to every subsequent tool call in the conversation. If a tool reports an authentication or session error, call this again and retry the operation.",
       "kind": "python",
       "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "establishes_session": true,
       "handler": "mcp_siebel.handlers.auth:_authenticate",
       "input_schema": {
@@ -180,6 +188,10 @@
       "description": "Resolve a natural-language date ('today', 'next Monday', 'end of quarter', 'in 30 days') to MM/DD/YYYY. Always call this before using a relative date in a searchspec or in create/update data; never calculate dates yourself.",
       "kind": "python",
       "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.util:_calculate_date",
       "input_schema": {
         "properties": {
@@ -427,6 +439,10 @@
       "description": "Download an attachment from a Siebel record's attachment BC. Returns the file contents base64-encoded when the decoded size is under the configured size cap (SIEBEL_ATTACHMENT_MAX_BYTES), otherwise returns metadata only (name, extension, size, attachment id) with a notice that the file exceeds the cap. Counterpart to upload_attachment. Confirm with the user before downloading large attachments.",
       "kind": "python",
       "enabled": false,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.children:_download_attachment",
       "input_schema": {
         "properties": {
@@ -461,6 +477,10 @@
       "description": "Return the responsibility names visible to the signed-in user. Call it without arguments: the identity comes from the verified session, never from a caller-supplied login. Responsibility names describe assignments; they are not an authorization decision.",
       "kind": "python",
       "enabled": false,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.responsibilities:_get_employee_responsibilities",
       "options": {
         "business_object": "Employee ERM",
@@ -481,6 +501,10 @@
       "description": "Fetch the allowed values of Siebel picklists by LOV type code, e.g. 'ACCOUNT_STATUS'. Find a field's LOV type with describe_repository. Use this before filtering on or writing a picklist field, so that you use a valid value.",
       "kind": "python",
       "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.metadata:_get_list_of_values",
       "input_schema": {
         "properties": {
@@ -609,6 +633,10 @@
       "description": "Discover the Business Components actually exposed through the REST data API for each Business Object. Returns a BO to BC list map. Builds on list_business_objects and describe_repository; use it to find what is really exposed before calling query_data or describe_business_object. With no business_object, the BO list is capped by the discovery_max_business_objects setting and the result is marked truncated if more BOs exist.",
       "kind": "python",
       "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.metadata:_list_rest_enabled_components",
       "input_schema": {
         "properties": {
@@ -624,6 +652,10 @@
       "description": "Page through every record matching a searchspec on a Business Component, up to a per-call row ceiling (query_max_records, set via SIEBEL_QUERY_MAX_RECORDS). Use only when the full set is genuinely needed; for bounded queries prefer query_data with offset and page_size. Results are rendered as a Markdown table; if the ceiling is hit the result is marked truncated.",
       "kind": "python",
       "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.records:_query_all_records",
       "input_schema": {
         "properties": {
@@ -859,6 +891,9 @@
       "description": "Update an existing Siebel record by Id. Put only the fields to change into 'data', using names from describe_business_object; resolve relative dates with calculate_date. Confirm the change with the user before calling.",
       "kind": "bc_upsert",
       "enabled": false,
+      "annotations": {
+        "destructiveHint": true
+      },
       "operation": "update",
       "render": "update_prose",
       "scope": "root",
@@ -890,6 +925,11 @@
       "description": "Upload a base64-encoded file as an attachment to a Siebel record, using the record's attachment BC, e.g. 'Account Attachment'. Confirm with the user before uploading. To list existing attachments, use query_child_records with the same attachment BC.",
       "kind": "python",
       "enabled": false,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
       "handler": "mcp_siebel.handlers.children:_upload_attachment",
       "input_schema": {
         "properties": {
@@ -939,6 +979,10 @@
       "description": "Search the public web (Brave Search) for company news, market information or public background. Use it when the user asks for web information. Never put customer data from Siebel into the query beyond what the user explicitly asked you to search for.",
       "kind": "python",
       "enabled": false,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "handler": "mcp_siebel.handlers.util:_web_search",
       "input_schema": {
         "properties": {

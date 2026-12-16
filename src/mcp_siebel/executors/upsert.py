@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..common import _error, _require_auth, _resolve_bo_bc, _text
-from ..kinds import _KindSpec, _SpecError
+from ..kinds import WRITE_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ._validation import validate_bind_and_required
 
@@ -195,4 +195,5 @@ UPSERT_KIND: _KindSpec = _KindSpec(
     required_options=_UPSERT_REQUIRED_OPTIONS,
     validate=_validate_bc_upsert,
     assemble=_assemble_bc_upsert,
+    default_annotations=WRITE_ANNOTATIONS,
 )

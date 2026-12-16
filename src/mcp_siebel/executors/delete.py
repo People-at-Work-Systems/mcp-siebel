@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..common import _require_auth, _resolve_bo_bc, _text
-from ..kinds import _KindSpec
+from ..kinds import DESTRUCTIVE_ANNOTATIONS, _KindSpec
 from ..renderers import RENDERERS, validate_render
 from ._validation import validate_bind_and_required
 
@@ -88,4 +88,5 @@ DELETE_KIND: _KindSpec = _KindSpec(
     required_options=_DELETE_REQUIRED_OPTIONS,
     validate=_validate_bc_delete,
     assemble=_assemble_bc_delete,
+    default_annotations=DESTRUCTIVE_ANNOTATIONS,
 )

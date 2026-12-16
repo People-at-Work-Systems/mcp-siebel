@@ -29,7 +29,7 @@ from ..common import (
     _text,
     _validate_fields_arg,
 )
-from ..kinds import _KindSpec, _SpecError
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
 from ._validation import validate_bind_and_required
@@ -348,4 +348,5 @@ BC_QUERY_KIND: _KindSpec = _KindSpec(
     required_options=_BC_QUERY_REQUIRED_OPTIONS,
     validate=_validate_bc_query,
     assemble=_assemble_bc_query,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

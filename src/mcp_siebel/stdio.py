@@ -33,6 +33,7 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 
 from .auth_config import AuthConfigError, load_auth_config
@@ -87,7 +88,9 @@ async def _list_tools(
         if t["name"] != session_tool:
             props["session_id"] = _SESSION_ID_PROP
         schema["properties"] = props
-        tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema))
+        # tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema))
+        annotations = ToolAnnotations.model_validate(t["annotations"]) if t.get("annotations") else None
+        tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema, annotations=annotations))
     return ListToolsResult(tools=tools)
 
 

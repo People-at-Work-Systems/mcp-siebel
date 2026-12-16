@@ -28,7 +28,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..common import _error, _error_result, _require_auth, _text
-from ..kinds import _KindSpec, _SpecError
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
 from ._validation import validate_bind_and_required
@@ -172,4 +172,5 @@ DESCRIBE_KIND: _KindSpec = _KindSpec(
     required_options=_DESCRIBE_REQUIRED_OPTIONS,
     validate=_validate_bc_describe,
     assemble=_assemble_bc_describe,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

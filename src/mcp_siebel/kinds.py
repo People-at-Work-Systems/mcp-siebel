@@ -15,8 +15,8 @@ cycle: ``tools`` imports this module, and the executor modules import it too.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -32,8 +32,45 @@ class _SpecError(Exception):
 # (e.g. ``handler`` for python, ``scope``/``result``/``render`` for bc_query) are
 # everything else on the entry and are validated per-kind.
 _COMMON_FIELDS: frozenset[str] = frozenset(
-    {"description", "input_schema", "kind", "enabled", "establishes_session"}
+    {"description", "input_schema", "kind", "enabled", "establishes_session", "annotations"}
 )
+
+# MCP tool annotation keys a spec entry's ``annotations`` object may carry (the
+# MCP wire names). All are booleans except ``title``. They are hints to the
+# client: ChatGPT, for one, asks the user to confirm every call to a tool that
+# does not say ``readOnlyHint: true``.
+_ANNOTATION_BOOL_KEYS: frozenset[str] = frozenset(
+    {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"}
+)
+_ANNOTATION_KEYS: frozenset[str] = _ANNOTATION_BOOL_KEYS | {"title"}
+
+# Kind defaults, merged under an entry's own ``annotations`` (the entry wins).
+# ``openWorldHint: false``: every generic kind talks only to the configured
+# Siebel, a closed system. The python kind has no default because its handlers'
+# HTTP verbs vary; each python entry states its own.
+READ_ONLY_ANNOTATIONS: Mapping[str, Any] = {"readOnlyHint": True, "openWorldHint": False}
+WRITE_ANNOTATIONS: Mapping[str, Any] = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+DESTRUCTIVE_ANNOTATIONS: Mapping[str, Any] = {
+    "readOnlyHint": False,
+    "destructiveHint": True,
+    "openWorldHint": False,
+}
+
+
+def _validate_annotations(value: Any) -> str | None:
+    """Shape check for an entry's ``annotations``. Returns a reason, or None."""
+    if not isinstance(value, dict):
+        return "'annotations' must be an object"
+    unknown = set(value) - _ANNOTATION_KEYS
+    if unknown:
+        return f"unknown annotation key(s) {sorted(unknown)} (allowed: {sorted(_ANNOTATION_KEYS)})"
+    for key, item in value.items():
+        if key == "title":
+            if not isinstance(item, str):
+                return "annotation 'title' must be a string"
+        elif not isinstance(item, bool):
+            return f"annotation {key!r} must be a boolean"
+    return None
 
 # (entry, tool_name, resolved input_schema) -> None; raise on an invalid
 # kind-specific option. Called once per entry at load time.
@@ -54,3 +91,5 @@ class _KindSpec:
     required_options: frozenset[str]
     validate: ValidateFn
     assemble: AssembleFn
+    # MCP annotations every entry of this kind gets unless it overrides them.
+    default_annotations: Mapping[str, Any] = field(default_factory=dict)

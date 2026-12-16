@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..common import _text
-from ..kinds import _KindSpec, _SpecError
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 
 if TYPE_CHECKING:
     from ..tools import ToolContext
@@ -53,4 +53,5 @@ STATIC_TEXT_KIND: _KindSpec = _KindSpec(
     required_options=_STATIC_TEXT_REQUIRED_OPTIONS,
     validate=_validate_static_text,
     assemble=_assemble_static_text,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

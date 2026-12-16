@@ -27,7 +27,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from ..common import _error, _require_auth, _resolve_bo_bc, _text, _validate_fields_arg
-from ..kinds import _KindSpec, _SpecError
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
 from ._fallback import _record_via_query
@@ -178,4 +178,5 @@ BC_READ_KIND: _KindSpec = _KindSpec(
     required_options=_BC_READ_REQUIRED_OPTIONS,
     validate=_validate_bc_read,
     assemble=_assemble_bc_read,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

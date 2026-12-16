@@ -41,7 +41,7 @@ from jsonschema import Draft202012Validator
 
 from .common import _error, _error_result, _format_arg_errors
 from .config import AppSettings
-from .kinds import _COMMON_FIELDS, _KindSpec, _SpecError
+from .kinds import _COMMON_FIELDS, _KindSpec, _SpecError, _validate_annotations
 
 if TYPE_CHECKING:
     # Annotation-only (stringified via ``from __future__ import annotations``):
@@ -136,6 +136,10 @@ class ToolSpec:
     # kinds other than python (the option is rejected there) and for entries
     # without a block.
     options: dict[str, Any] = field(default_factory=dict)
+    # MCP tool annotations (wire names: readOnlyHint, destructiveHint, ...):
+    # the kind's defaults with the entry's own ``annotations`` merged on top.
+    # Sent to clients in tools/list. Empty when neither sets any.
+    annotations: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -319,6 +323,10 @@ def _valid_spec_entry(entry: Any) -> str | None:
         return "'enabled' must be a boolean"
     if "establishes_session" in entry and not isinstance(entry["establishes_session"], bool):
         return "'establishes_session' must be a boolean"
+    if "annotations" in entry:
+        reason = _validate_annotations(entry["annotations"])
+        if reason is not None:
+            return reason
     return None
 
 
@@ -636,6 +644,7 @@ class ToolRegistry:
                 enabled=bool(entry["enabled"]),
                 establishes_session=bool(entry.get("establishes_session", False)),
                 options=deepcopy(entry.get("options") or {}),
+                annotations={**kind_spec.default_annotations, **(entry.get("annotations") or {})},
             )
         # Exactly one entry establishes a session; it must be enabled. The
         # transports read its name from session_tool_name, so this invariant is
@@ -662,8 +671,20 @@ class ToolRegistry:
         (``enabled: false``) tools dropped. Computed at snapshot build time so
         ``list_tools()`` is a single reference read and the content hash
         reflects exactly what is exposed."""
+        # return [
+        #     {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+        #     for tool in built.values()
+        #     if tool.enabled
+        # ]
+        # Annotations are part of what clients see, so they are in the exposed
+        # dict (and therefore in the content hash): a changed hint is a change.
         return [
-            {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+                "annotations": dict(tool.annotations),
+            }
             for tool in built.values()
             if tool.enabled
         ]
