@@ -107,6 +107,15 @@ class AppSettings(BaseSettings):
     # see auth_config.py and docs/auth-config.md.
     auth_config_path: str = Field(default="", alias="SIEBEL_AUTH_CONFIG")
 
+    # -- HTTP listener (mcp-siebel-http only) ----------------------------------
+    # Bind address and port of the HTTP server. Defaults keep the 0.2.2
+    # behaviour (all interfaces, 8201). Behind an edge, bind to the one
+    # interface the edge reaches (e.g. 127.0.0.1, or the WSL vEthernet address
+    # when the edge runs in a container) so nothing else can bypass it.
+    # CLI alternative: mcp-siebel-http --host <addr> --port <n>.
+    http_host: str = Field(default="0.0.0.0", alias="SIEBEL_HTTP_HOST")
+    http_port: int = Field(default=8201, ge=1, le=65535, alias="SIEBEL_HTTP_PORT")
+
     # -- Secrets (prefixed to stay consistent with SIEBEL_ namespace) ---------
     brave_search_api_key: str = ""
     # Bearer token guarding the HTTP/SSE server. Accepts both MCP_API_TOKEN

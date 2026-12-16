@@ -21,9 +21,17 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(prog="mcp-siebel-http")
     parser.add_argument("--auth-config", dest="auth_config", default=None, help="Path to the auth config JSON")
+    # --host/--port override SIEBEL_HTTP_HOST/SIEBEL_HTTP_PORT (same precedence
+    # as --auth-config over SIEBEL_AUTH_CONFIG).
+    parser.add_argument("--host", dest="host", default=None, help="Bind address (default 0.0.0.0)")
+    parser.add_argument("--port", dest="port", default=None, help="Bind port (default 8201)")
     args, _unknown = parser.parse_known_args()
     if args.auth_config:
         os.environ["SIEBEL_AUTH_CONFIG"] = args.auth_config
+    if args.host:
+        os.environ["SIEBEL_HTTP_HOST"] = args.host
+    if args.port:
+        os.environ["SIEBEL_HTTP_PORT"] = args.port
     try:
         import uvicorn
 
@@ -33,7 +41,8 @@ def main() -> None:
         from mcp_siebel import auth_config
         from mcp_siebel.config import load_settings
 
-        auth_config.load_auth_config(load_settings(), transport="http")
+        settings = load_settings()
+        auth_config.load_auth_config(settings, transport="http")
 
         from mcp_siebel.http_server import app  # noqa: F401  (imports fastapi)
     except ImportError as e:
@@ -43,7 +52,8 @@ def main() -> None:
         ) from e
     except auth_config.AuthConfigError as e:
         raise SystemExit(f"auth config error: {e}") from e
-    uvicorn.run(app, host="0.0.0.0", port=8201)
+    # uvicorn.run(app, host="0.0.0.0", port=8201)
+    uvicorn.run(app, host=settings.http_host, port=settings.http_port)
 
 
 if __name__ == "__main__":
