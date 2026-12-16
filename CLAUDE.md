@@ -43,8 +43,8 @@ src/mcp_siebel/
     tool_specs.json         the bundled tool spec (the single source of truth)
     tool_specs.schema.json  JSON Schema for editor validation (authoring aid)
   prompts/siebel-system.md  the bundled system prompt
-tests/                 ~377 tests, mocked HTTP (no live Siebel needed)
-docs/                  tool-specs.md, mcp-clients.md, reviews/, specs/
+tests/                 mocked HTTP (no live Siebel needed); fixtures/siebel_26x holds recorded Siebel responses
+docs/                  tool-specs.md, configuration.md, tool-verification.md, mcp-clients.md, windows-service.md, reviews/, specs/
 ```
 
 Entry points: `mcp-siebel` → `stdio:main`; `mcp-siebel-http` → `_http_entry:main`.

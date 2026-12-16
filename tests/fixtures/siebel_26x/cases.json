@@ -1,0 +1,301 @@
+{
+  "recorded_as": "ordinary Siebel user, Siebel 26.x sample DB (puf_poc); host renamed",
+  "base_url": "https://siebel.example.com/siebel/v1.0",
+  "cases": [
+    {
+      "case": "siebel_usage_guide",
+      "tool": "siebel_usage_guide",
+      "arguments": {},
+      "requests": 0,
+      "result": {
+        "isError": false,
+        "text": "Fetch every CRM fact with a tool call in the current turn; never answer from earlier results or from memory.\nField names differ between Siebel installations. Before querying, creating or updating a Business Component, call describe_business_object and use only the field names it returns in 'fields' and 'data'.\nFields that exist only in describe_repository may be used in searchspec/sort_spec but not in 'fields'. If you filter or sort by such a field, tell the user it cannot be shown.\nCall get_query_syntax before building your first searchspec.\nIf a query returns only Id values, some requested field names were invalid: call describe_business_object and retry with valid names.\nAn empty result can also mean the current user has no visibility on those records. Say that no records were found; do not claim that none exist.\nUse count_records for counts and aggregate_data for sums, averages, minimums and maximums. Never compute or estimate numbers yourself, and never reuse a number from an earlier turn.\nIf a list was returned with a page limit, report how many rows were shown versus the total count.\nUse calculate_date to resolve relative dates before using them in a searchspec or in create/update data.\nPresent a single record as a readable list of business fields and several records as a Markdown table.\nNever show Id values or '* Id' fields, HTTP status codes or Siebel error codes (SBL-...) to the user. Keep Id values for follow-up tool calls.\nOn errors, tell the user the data could not be retrieved right now; if only part of a request failed, show what succeeded.\nWrite tools (create, update, delete, upload) change production data: confirm the exact values with the user before calling them, and only delete when the user explicitly asked for it."
+      }
+    },
+    {
+      "case": "get_query_syntax",
+      "tool": "get_query_syntax",
+      "arguments": {},
+      "requests": 0,
+      "result": {
+        "isError": false,
+        "text": "Field names go in square brackets: [Status] = 'Open'.\nPut string and date values in single quotes; double a single quote inside a value: [Name] = 'O''Brien'.\nComparison operators: =, <>, <, <=, >, >=. Never use !=.\nWildcards with LIKE: * matches any characters, ? matches one character: [Name] LIKE 'Acme*'.\nCase-insensitive matching: [Name] ~LIKE 'acme*'.\nEmpty values: [Field] IS NULL, [Field] IS NOT NULL.\nCombine conditions with AND / OR / NOT and use parentheses: ([Status] = 'Open' OR [Status] = 'Pending') AND [Priority] = 'High'.\nDates use MM/DD/YYYY: [Created] >= '01/01/2026'. Resolve relative dates with calculate_date first; Today() and arithmetic such as Today()-30 also work.\nFields listed only by describe_repository may be used in a searchspec or sort_spec, but not in 'fields'."
+      }
+    },
+    {
+      "case": "list_business_objects",
+      "tool": "list_business_objects",
+      "arguments": {},
+      "requests": 1,
+      "result": {
+        "isError": false,
+        "text": "Available Business Objects (35):\n  - Access Controlled Business Process\n  - Access Controlled Business Service\n  - Account\n  - Action\n  - Applet\n  - Asset Management\n  - BCRM Activity Attachment\n  - BCRM Inbound REST API Access RO\n  - BCRM Modified Object\n  - BCRM RR\n  - BCRM Repository Details\n  - BCRM devpops Storage\n  - Business Component\n  - Contact\n  - Details\n  - EAI Queue\n  - Employee\n  - Employee ERM\n  - FS Invoice\n  - ISS Promotion\n  - List Of Values\n  - Manifest\n  - No Such BO 2\n  - Opportunity\n  - Order Entry\n  - Order Entry (Sales)\n  - PSP Dynamic Matrix\n  - Price List\n  - Query List\n  - Quote\n  - Responsibility\n  - Sales Tool\n  - View\n  - Web Service\n  - Workspace"
+      }
+    },
+    {
+      "case": "list_business_objects_json",
+      "tool": "list_business_objects_json",
+      "arguments": {},
+      "requests": 1,
+      "result": {
+        "isError": false,
+        "text": "{\"business_objects\": [\"Access Controlled Business Process\", \"Access Controlled Business Service\", \"Account\", \"Action\", \"Applet\", \"Asset Management\", \"BCRM Activity Attachment\", \"BCRM Inbound REST API Access RO\", \"BCRM Modified Object\", \"BCRM RR\", \"BCRM Repository Details\", \"BCRM devpops Storage\", \"Business Component\", \"Contact\", \"Details\", \"EAI Queue\", \"Employee\", \"Employee ERM\", \"FS Invoice\", \"ISS Promotion\", \"List Of Values\", \"Manifest\", \"No Such BO 2\", \"Opportunity\", \"Order Entry\", \"Order Entry (Sales)\", \"PSP Dynamic Matrix\", \"Price List\", \"Query List\", \"Quote\", \"Responsibility\", \"Sales Tool\", \"View\", \"Web Service\", \"Workspace\"]}"
+      }
+    },
+    {
+      "case": "list_rest_enabled_components",
+      "tool": "list_rest_enabled_components",
+      "arguments": {
+        "business_object": "Account"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Account \u2014 REST-enabled Business Components (1):\n  - Account"
+      }
+    },
+    {
+      "case": "describe_business_object",
+      "tool": "describe_business_object",
+      "arguments": {
+        "business_object": "Opportunity",
+        "business_component": "Opportunity"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Opportunity / Opportunity\n\n  - Account: DTYPE_TEXT (max 100)\n  - Account Id: DTYPE_ID (max 15)\n  - Account Location: DTYPE_TEXT (read-only, max 50)\n  - Assignment Excluded: DTYPE_BOOL (max 1)\n  - Business Value: DTYPE_TEXT (max 2000)\n  - Channel: DTYPE_TEXT (max 30)\n  - Compelling Event: DTYPE_TEXT (max 2000)\n  - Created By Name: DTYPE_TEXT (read-only, max 50)\n  - Currency Code: DTYPE_TEXT (required, max 20)\n  - DUNS Number: DTYPE_TEXT (read-only, max 15)\n  - Description: DTYPE_TEXT (max 255)\n  - Domestic Ultimate DUNS: DTYPE_TEXT (read-only, max 15)\n  - Executive Priority Flag: DTYPE_BOOL (max 1)\n  - Global Ultimate DUNS: DTYPE_TEXT (read-only, max 15)\n  - Name: DTYPE_TEXT (required, max 100)\n  - Name Read Only Flg: DTYPE_TEXT (read-only, max 255)\n  - Parent HQ DUNS: DTYPE_TEXT (read-only, max 15)\n  - Parent Opportunity Name: DTYPE_TEXT (max 100)\n  - Partner Status Read Only Flg: DTYPE_TEXT (read-only, max 255)\n  - Primary Account Industry Id: DTYPE_ID (max 15)\n  - Primary Address Id: DTYPE_ID (max 15)\n  - Primary Employee Id: DTYPE_ID (read-only, max 15)\n  - Primary Organization Id: DTYPE_ID (max 15)\n  - Primary Position Id: DTYPE_ID (max 15)\n  - Primary Revenue Amount: DTYPE_CURRENCY (max 25)\n  - Primary Revenue Class: DTYPE_TEXT (max 30)\n  - Primary Revenue Close Date: DTYPE_DATE (required, max 32)\n  - Primary Revenue Committed Flag: DTYPE_BOOL (max 1)\n  - Primary Revenue Cost Amount: DTYPE_CURRENCY (max 25)\n  - Primary Revenue Downside Amount: DTYPE_CURRENCY (max 25)\n  - Primary Revenue Expected Value: DTYPE_CURRENCY (read-only, max 25)\n  - Primary Revenue Margin Amount: DTYPE_CURRENCY (max 25)\n  - Primary Revenue Type: DTYPE_TEXT (max 30)\n  - Primary Revenue Upside Amount: DTYPE_CURRENCY (max 25)\n  - Primary Revenue Win Probability: DTYPE_NUMBER (max 18)\n  - Primary Sales Rep Login: DTYPE_TEXT (read-only, max 50)\n  - Primary Territory Id: DTYPE_ID (max 15)\n  - Program: DTYPE_TEXT (max 100)\n  - Quality: DTYPE_TEXT (max 30)\n  - Reason Won Lost: DTYPE_TEXT (max 30)\n  - Region: DTYPE_TEXT (max 25)\n  - S-S Instance: DTYPE_TEXT (max 75)\n  - Sales Method: DTYPE_TEXT (max 30)\n  - Sales Method Id: DTYPE_ID (max 15)\n  - Sales Stage: DTYPE_TEXT (max 50)\n  - Sales Stage Date: DTYPE_DATE (max 32)\n  - Sales Stage Id: DTYPE_ID (max 15)\n  - Split Flag: DTYPE_BOOL (max 1)\n  - Status: DTYPE_TEXT (max 30)\n  - Strategy: DTYPE_TEXT (max 500)\n  - Expected Value: DTYPE_CURRENCY (read-only, max 25)\n  - Organization: DTYPE_TEXT (read-only, max 100)\n  - Priority Flag: DTYPE_BOOL (max 1)\n  - Territory: DTYPE_TEXT (read-only, max 75)\n  - Sales Rep: DTYPE_TEXT (read-only, max 50)\n  - Postal Code: DTYPE_TEXT (max 30)\n  - Partner Status: DTYPE_TEXT (max 30)\n  - Primary Revenue Id: DTYPE_ID (max 15)\n  - Row Status: DTYPE_BOOL (max 1)\n\nTotal fields: 59"
+      }
+    },
+    {
+      "case": "describe_business_object_json",
+      "tool": "describe_business_object_json",
+      "arguments": {
+        "business_object": "Opportunity",
+        "business_component": "Opportunity"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "{\"business_object\": \"Opportunity\", \"business_component\": \"Opportunity\", \"fields\": [{\"name\": \"Account\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 100}, {\"name\": \"Account Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Account Location\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 50}, {\"name\": \"Assignment Excluded\", \"type\": \"DTYPE_BOOL\", \"required\": false, \"read_only\": false, \"max_length\": 1}, {\"name\": \"Business Value\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 2000}, {\"name\": \"Channel\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Compelling Event\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 2000}, {\"name\": \"Created By Name\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 50}, {\"name\": \"Currency Code\", \"type\": \"DTYPE_TEXT\", \"required\": true, \"read_only\": false, \"max_length\": 20}, {\"name\": \"DUNS Number\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 15}, {\"name\": \"Description\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 255}, {\"name\": \"Domestic Ultimate DUNS\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 15}, {\"name\": \"Executive Priority Flag\", \"type\": \"DTYPE_BOOL\", \"required\": false, \"read_only\": false, \"max_length\": 1}, {\"name\": \"Global Ultimate DUNS\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 15}, {\"name\": \"Name\", \"type\": \"DTYPE_TEXT\", \"required\": true, \"read_only\": false, \"max_length\": 100}, {\"name\": \"Name Read Only Flg\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 255}, {\"name\": \"Parent HQ DUNS\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 15}, {\"name\": \"Parent Opportunity Name\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 100}, {\"name\": \"Partner Status Read Only Flg\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 255}, {\"name\": \"Primary Account Industry Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Primary Address Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Primary Employee Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": true, \"max_length\": 15}, {\"name\": \"Primary Organization Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Primary Position Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Primary Revenue Amount\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": false, \"max_length\": 25}, {\"name\": \"Primary Revenue Class\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Primary Revenue Close Date\", \"type\": \"DTYPE_DATE\", \"required\": true, \"read_only\": false, \"max_length\": 32}, {\"name\": \"Primary Revenue Committed Flag\", \"type\": \"DTYPE_BOOL\", \"required\": false, \"read_only\": false, \"max_length\": 1}, {\"name\": \"Primary Revenue Cost Amount\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": false, \"max_length\": 25}, {\"name\": \"Primary Revenue Downside Amount\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": false, \"max_length\": 25}, {\"name\": \"Primary Revenue Expected Value\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": true, \"max_length\": 25}, {\"name\": \"Primary Revenue Margin Amount\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": false, \"max_length\": 25}, {\"name\": \"Primary Revenue Type\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Primary Revenue Upside Amount\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": false, \"max_length\": 25}, {\"name\": \"Primary Revenue Win Probability\", \"type\": \"DTYPE_NUMBER\", \"required\": false, \"read_only\": false, \"max_length\": 18}, {\"name\": \"Primary Sales Rep Login\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 50}, {\"name\": \"Primary Territory Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Program\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 100}, {\"name\": \"Quality\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Reason Won Lost\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Region\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 25}, {\"name\": \"S-S Instance\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 75}, {\"name\": \"Sales Method\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Sales Method Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Sales Stage\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 50}, {\"name\": \"Sales Stage Date\", \"type\": \"DTYPE_DATE\", \"required\": false, \"read_only\": false, \"max_length\": 32}, {\"name\": \"Sales Stage Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Split Flag\", \"type\": \"DTYPE_BOOL\", \"required\": false, \"read_only\": false, \"max_length\": 1}, {\"name\": \"Status\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Strategy\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 500}, {\"name\": \"Expected Value\", \"type\": \"DTYPE_CURRENCY\", \"required\": false, \"read_only\": true, \"max_length\": 25}, {\"name\": \"Organization\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 100}, {\"name\": \"Priority Flag\", \"type\": \"DTYPE_BOOL\", \"required\": false, \"read_only\": false, \"max_length\": 1}, {\"name\": \"Territory\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 75}, {\"name\": \"Sales Rep\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": true, \"max_length\": 50}, {\"name\": \"Postal Code\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Partner Status\", \"type\": \"DTYPE_TEXT\", \"required\": false, \"read_only\": false, \"max_length\": 30}, {\"name\": \"Primary Revenue Id\", \"type\": \"DTYPE_ID\", \"required\": false, \"read_only\": false, \"max_length\": 15}, {\"name\": \"Row Status\", \"type\": \"DTYPE_BOOL\", \"required\": false, \"read_only\": false, \"max_length\": 1}]}"
+      }
+    },
+    {
+      "case": "describe_repository",
+      "tool": "describe_repository",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "field_names": [
+          "Account Status",
+          "Name"
+        ]
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Repository metadata: Account / Account\nTotal fields: 2\n\n  Account Status (DTYPE_TEXT)  [len=24, LOV=ACCOUNT_STATUS, Join=S_ORG_EXT, PreDefault='Expr: \"LookupValue(\"\"ACCOUNT_STATUS\"\",\"\"Active\"\")\"', PostDefault='Expr: \"LookupValue(\"\"ACCOUNT_STATUS\"\",\"\"Active\"\")\"']\n  Name (DTYPE_TEXT)  [len=100, Required, Join=S_ORG_EXT]"
+      }
+    },
+    {
+      "case": "describe_repository_json",
+      "tool": "describe_repository_json",
+      "arguments": {
+        "business_object": "Opportunity",
+        "business_component": "Opportunity",
+        "field_names": [
+          "Status",
+          "Sales Stage"
+        ]
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "{\"business_object\": \"Opportunity\", \"business_component\": \"Opportunity\", \"fields\": [{\"name\": \"Sales Stage\", \"type\": \"DTYPE_TEXT\", \"lov_type\": \"\", \"pick_list\": \"PickList Sales Stage\", \"required\": false, \"read_only\": false, \"calculated\": false, \"max_length\": \"30\"}, {\"name\": \"Status\", \"type\": \"DTYPE_TEXT\", \"lov_type\": \"OPTY_STATUS\", \"pick_list\": \"PickList Opportunity Status\", \"required\": false, \"read_only\": false, \"calculated\": false, \"max_length\": \"30\"}]}"
+      }
+    },
+    {
+      "case": "get_list_of_values",
+      "tool": "get_list_of_values",
+      "arguments": {
+        "lov_types": [
+          "ACCOUNT_STATUS"
+        ]
+      },
+      "requests": 1,
+      "result": {
+        "isError": false,
+        "text": "{\"ACCOUNT_STATUS\": [\"Active\", \"Cancelled\", \"Candidate\", \"Closed\", \"Contract Pending\", \"Credit Hold\", \"Customer\", \"Disconnected\", \"Former Customer\", \"In Collection\", \"Inactive\", \"Marked For Deletion\", \"New Customer\", \"Open Point\", \"Other\", \"Platinum\", \"Present Customer\", \"Prospect\", \"Qualified\", \"Red Customer\", \"Regular\", \"Short Term\", \"Suspended\", \"Temporary\", \"Terminating\", \"Under Construction\", \"Unknown\"]}"
+      }
+    },
+    {
+      "case": "count_records",
+      "tool": "count_records",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "searchspec": "[Country]='USA'"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Total records: **73**"
+      }
+    },
+    {
+      "case": "aggregate_data",
+      "tool": "aggregate_data",
+      "arguments": {
+        "business_object": "Opportunity",
+        "business_component": "Opportunity",
+        "field": "Primary Revenue Amount",
+        "operation": "max"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Opportunity/Opportunity.Primary Revenue Amount max: **425,000**\nRecords processed: 21"
+      }
+    },
+    {
+      "case": "query_data",
+      "tool": "query_data",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "fields": "Name,Location,Country",
+        "page_size": 3,
+        "sort_spec": "Name"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Total: 115 | Page size: 3 | Has more: YES - call again with offset=3\n\nRecord 1:\n  Name: 123 Tires\n  Id: 1-GUQM\n  Location: California\n  Country: USA\n\nRecord 2:\n  Name: ABC Tires\n  Id: 1-GQMN\n  Location: US\n  Country: USA\n\nRecord 3:\n  Name: ABCD5\n  Id: 1-H1QV\n  Location: US\n  Country: USA"
+      }
+    },
+    {
+      "case": "query_records_json",
+      "tool": "query_records_json",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "fields": "Name,Country",
+        "page_size": 2
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "{\"items\": [{\"Name\": \"123 Tires\", \"Id\": \"1-GUQM\", \"Country\": \"USA\", \"Link\": [{\"rel\": \"self\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-GUQM\", \"name\": \"Account\"}, {\"rel\": \"canonical\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-GUQM\", \"name\": \"Account\"}]}, {\"Name\": \"ABC Tires\", \"Id\": \"1-GQMN\", \"Country\": \"USA\", \"Link\": [{\"rel\": \"self\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-GQMN\", \"name\": \"Account\"}, {\"rel\": \"canonical\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-GQMN\", \"name\": \"Account\"}]}], \"totalCount\": 115, \"hasMore\": true, \"nextStartRow\": 2, \"offset\": 0, \"pageSize\": 2}"
+      }
+    },
+    {
+      "case": "get_record",
+      "tool": "get_record",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "id": "1-DM5",
+        "fields": "Name,Location"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Account/Account record 1-DM5:\n  Name: Momentum Manufacturing Systems, Inc.\n  Id: 1-DM5\n  Location: HQ"
+      }
+    },
+    {
+      "case": "get_record_with_children",
+      "tool": "get_record_with_children",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "id": "1-DM5"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Account/Account record 1-DM5:\n  Primary Bill To Country: USA\n  Primary Account State: CA\n  Primary Assignment Denorm Flag: N\n  Primary Payer Account: A.E.Sorenson & Associates\n  Territory: Corporate Banking\n  Conflict Id: 0\n  Primary Employee Position: IF 20 33 Relationship Manager\n  Location Level: 1\n  Primary Ship To City: South San Francisco\n  Created By: 1-24M\n  Row Id: 1-DM5\n  Sales Rep: CBAXTER\n  Primary Type Id: No Match Row Id\n  Primary Industry Id: 1-3E5F\n  Prospect Flag: N\n  Row Status: N\n  Organization: Millennium Retail Finance Services RF ENU\n  Primary Assignment Manual Flag: N\n  Street Address: 9800 Townsend Street\n  Primary Bill To Address Id: 1-DM9+C\n  Type: Commercial\n  Primary Account Country: USA\n  Updated: 02/09/2022 19:27:34\n  Primary Payer Account Id: 1-2CKH\n  Country: USA\n  Primary Ship To Person Id: 1-1I8H\n  Primary Ship To Job Title: Chief Financial Officer\n  City: South San Francisco\n  Internal Org Flag: N\n  Primary Assignment Type: SYSTEM\n  Primary Territory Id: 1-2ET1\n  Name: Momentum Manufacturing Systems, Inc.\n  Primary Ship To Last Name: Saratoga\n  Primary Bill To Postal Code: 94506\n  Primary Bill To Street Address: 9800 Townsend Street\n  Primary Bill To Account Id: 1-2CKH\n  Account Status: Active\n  Primary Bill To City: South San Francisco\n  Primary Ship To Postal Code: 94506\n  DeDup Key Modification Date: 07/07/2005 05:37:41\n  Primary Ship To Street Address: 9800 Townsend Street\n  Primary Ship To First Name: Janine\n  Industry: ['Manufacturing', {'Name': 'Manufacturing', 'IsPrimaryMVG': 'Y', 'Id': '1-3E5F', 'SIC Code': '2502'}]\n  Currency Code: USD\n  Partner Flag: N\n  Primary Ship To State: CA\n  Employees: 654\n  Primary Bill To Person Id: 1-1I8H\n  Primary Employee Login: CBAXTER\n  Primary Assignment System Flag: Y\n  Primary Bill To Job Title: Chief Financial Officer\n  Primary Account Postal Code: 94506\n  Primary Service Agreement Id: No Match Row Id\n  Use Contracted Products Only Flag: N\n  Primary Bill To State: CA\n  Credit Auto Approval Limit: 0\n  Primary Position Id: 1-1JD\n  Fiscal Year End: 12/31/1999\n  Main Phone Number: 4159868800\n  Primary Employee Id: 1-24M\n  State: CA\n  Primary Bill To Last Name: Saratoga\n  Mod Id: 22\n  Primary Category Id: No Match Row Id\n  Primary Organization Id: 1-19T\n  Party Name: Momentum Manufacturing Systems, Inc.\n  Home Page: www.momentum.com\n  Hotel Flag: N\n  Primary Organization: Millennium Retail Finance Services RF ENU\n  Disable DataCleansing: N\n  Disable Mailings: N\n  Primary Address Id: 1-DM9+C\n  Primary Synonym Id: No Match Row Id\n  Party Type Code: Organization\n  Competitor: Y\n  Last Update - SDQ: 02/09/2022 19:27:34\n  Primary Account Street Address: 9800 Townsend Street\n  Id: 1-DM5\n  Primary Bill To First Name: Janine\n  Group Type Code: Organization\n  Postal Code: 94506\n  Created: 11/30/1998 10:17:42\n  Primary Credit Area Id: No Match Row Id\n  Party UId: 1-DM5\n  Skip Credit Check: N\n  Primary Ship To Address Id: 1-DM9+C\n  Language Code: ENU\n  Primary Account City: South San Francisco\n  Primary Ship To Country: USA\n  Location: HQ\n  Updated By: 1SIA-8FKI\n  Main Fax Number: 4159867855\n  Contact: [{'DS Updated': '08/10/2026 03:16:20', 'M/F': 'F', 'Account Id': '1-DM5', 'Updated': '08/10/2026 03:16:20', 'Primary Position Id': '1-11U', 'Street Address': '1815 7th St', 'Assistant Phone #': '', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Status': '', 'Id': '1-8EJS', 'Owned By': '', 'Updated By': '0-1', 'Cellular Phone #': '', 'City': 'Berkeley', 'Postal Code': '94710', 'Hobby': '', 'Work Phone #': '4152218811', 'Street Address 2': '', 'Birth Date': '09/09/1971', 'Job Title': 'Office Manager', 'Primary Opportunity Id': '1-C7FW', 'Sales Rep': 'BMASON', 'Created By': '24-25ME', 'Full Name': 'Meredith Aaron', 'Organization': 'Millennium Retail Finance Services RF ENU', 'Fax Phone #': '4153218811', 'Last Name': 'Aaron', 'Email Address': 'meredithstar@cnn.com', 'Home Phone #': '6505551234', 'Comment': '', 'Conflict Id': '0', 'Middle Name': 'A', 'Protect Internal Employee Flag': 'N', 'Country': 'USA', 'First Name': 'Meredith', 'Primary Organization Id': '1-19T', 'Created': '05/16/2000 10:40:37', 'Spouse Name': '', 'State': 'CA', 'Primary Address Id': '1-396', 'Primary Personal Address Id': '1-396', 'Row Status': 'N', 'Mod Id': '121', 'Full Name For Outlook': 'Mrs. Meredith A Aaron', 'Manager': ' ', 'M/M': 'Mrs.', 'Created By Name': 'CALLEN', 'Assistant': ''}, {'DS Updated': '05/18/2026 17:07:42', 'M/F': 'M', 'Account Id': '1-DM5', 'Updated': '01/28/2007 08:04:18', 'Primary Position Id': '1-1JD', 'Street Address': '', 'Assistant Phone #': '', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Status': '', 'Id': '1-1IVQ', 'Owned By': '', 'Updated By': '0-1', 'Cellular Phone #': '6959878054', 'City': '', 'Postal Code': '', 'Hobby': '', 'Work Phone #': '4087263887', 'Street Address 2': '', 'Birth Date': '01/23/1963', 'Job Title': 'President & CEO', 'Primary Opportunity Id': '2SIA-1NMKD', 'Sales Rep': 'CBAXTER', 'Created By': '1-24M', 'Full Name': 'Norm Dobson', 'Organization': 'Millennium Institutional Finance Services IF ENU', 'Fax Phone #': '4087264532', 'Last Name': 'Dobson', 'Email Address': 'dobson@momentum.com', 'Home Phone #': '2448584174', 'Comment': '', 'Conflict Id': '0', 'Middle Name': 'K.', 'Protect Internal Employee Flag': 'N', 'Country': '', 'First Name': 'Norm', 'Primary Organization Id': '1-1DG', 'Created': '01/16/1999 06:55:07', 'Spouse Name': '', 'State': '', 'Primary Address Id': 'No Match Row Id', 'Primary Personal Address Id': 'No Match Row Id', 'Row Status': 'N', 'Mod Id': '13', 'Full Name For Outlook': 'Mr. Norm K. Dobson', 'Manager': ' ', 'M/M': 'Mr.', 'Created By Name': 'CBAXTER', 'Assistant': ''}, {'DS Updated': '05/18/2026 17:07:42', 'M/F': 'F', 'Account Id': '1-DM5', 'Updated': '01/28/2007 08:04:38', 'Primary Position Id': '1-1GE', 'Street Address': '', 'Assistant Phone #': '', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Status': '', 'Id': '1-1MDM', 'Owned By': '', 'Updated By': '0-1', 'Cellular Phone #': '', 'City': '', 'Postal Code': '', 'Hobby': '', 'Work Phone #': '4157265844', 'Street Address 2': '', 'Birth Date': '01/18/1944', 'Job Title': 'Controller', 'Primary Opportunity Id': '', 'Sales Rep': 'IBARNES', 'Created By': '1-22L', 'Full Name': 'Michelle Esty', 'Organization': 'Millennium Insurance IN ENU', 'Fax Phone #': '4157264522', 'Last Name': 'Esty', 'Email Address': 'mesty@momentum.com', 'Home Phone #': '', 'Comment': '', 'Conflict Id': '0', 'Middle Name': '', 'Protect Internal Employee Flag': 'N', 'Country': '', 'First Name': 'Michelle', 'Primary Organization Id': '1-F5DD', 'Created': '01/16/1999 13:43:35', 'Spouse Name': '', 'State': '', 'Primary Address Id': 'No Match Row Id', 'Primary Personal Address Id': 'No Match Row Id', 'Row Status': 'N', 'Mod Id': '13', 'Full Name For Outlook': 'Mrs. Michelle  Esty', 'Manager': ' ', 'M/M': 'Mrs.', 'Created By Name': 'IBARNES', 'Assistant': ''}, {'DS Updated': '05/18/2026 17:07:42', 'M/F': 'F', 'Account Id': '1-DM5', 'Updated': '01/28/2007 08:04:37', 'Primary Position Id': '1-1JD', 'Street Address': '', 'Assistant Phone #': '', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Status': '', 'Id': '1-1JDW', 'Owned By': '', 'Updated By': '0-1', 'Cellular Phone #': '3788772000', 'City': '', 'Postal Code': '', 'Hobby': '', 'Work Phone #': '4154521107', 'Street Address 2': '', 'Birth Date': '05/15/1968', 'Job Title': 'Executive Vice President', 'Primary Opportunity Id': 'No Match Row Id', 'Sales Rep': 'CBAXTER', 'Created By': '1-24M', 'Full Name': 'Rene Mars', 'Organization': 'Millennium Institutional Finance Services IF ENU', 'Fax Phone #': '4154521058', 'Last Name': 'Mars', 'Email Address': 'rmars@momentum.com', 'Home Phone #': '4258386197', 'Comment': '', 'Conflict Id': '0', 'Middle Name': 'J.', 'Protect Internal Employee Flag': 'N', 'Country': '', 'First Name': 'Rene', 'Primary Organization Id': '1-1DG', 'Created': '01/16/1999 06:56:03', 'Spouse Name': '', 'State': '', 'Primary Address Id': 'No Match Row Id', 'Primary Personal Address Id': 'No Match Row Id', 'Row Status': 'N', 'Mod Id': '14', 'Full Name For Outlook': 'Ms. Rene J. Mars', 'Manager': ' ', 'M/M': 'Ms.', 'Created By Name': 'CBAXTER', 'Assistant': ''}, {'DS Updated': '08/10/2026 03:16:20', 'M/F': 'F', 'Account Id': '1-DM5', 'Updated': '08/10/2026 03:16:20', 'Primary Position Id': '1-1JD', 'Street Address': '', 'Assistant Phone #': '', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Status': '', 'Id': '1-1I8H', 'Owned By': '', 'Updated By': '0-1', 'Cellular Phone #': '5189958722', 'City': '', 'Postal Code': '', 'Hobby': '', 'Work Phone #': '4156504852', 'Street Address 2': '', 'Birth Date': '04/08/1952', 'Job Title': 'Chief Financial Officer', 'Primary Opportunity Id': 'No Match Row Id', 'Sales Rep': 'CBAXTER', 'Created By': '1-24M', 'Full Name': 'Janine Saratoga', 'Organization': 'Millennium Institutional Finance Services IF ENU', 'Fax Phone #': '4156504685', 'Last Name': 'Saratoga', 'Email Address': 'jsaratoga@momentum.com', 'Home Phone #': '9751446837', 'Comment': '', 'Conflict Id': '0', 'Middle Name': 'P.', 'Protect Internal Employee Flag': 'N', 'Country': '', 'First Name': 'Janine', 'Primary Organization Id': '1-1DG', 'Created': '01/16/1999 06:54:38', 'Spouse Name': '', 'State': '', 'Primary Address Id': 'No Match Row Id', 'Primary Personal Address Id': 'No Match Row Id', 'Row Status': 'N', 'Mod Id': '11', 'Full Name For Outlook': 'Ms. Janine P. Saratoga', 'Manager': ' ', 'M/M': 'Ms.', 'Created By Name': 'CBAXTER', 'Assistant': ''}]\n  Opportunity: [{'Sales Method': 'Business Loan Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': '02 - Application Submitted', 'Status': '', 'Quality': '', 'Strategy': '', 'Id': '88-1YCIZ1', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Inventory CommercialLoan Application', 'Business Value': '', 'Sales Stage Date': '', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '1-3F2M', 'Description': 'Inventory  CommercialLoan Application', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': 'No Match Row Id', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '', 'Primary Revenue Win Probability': '', 'Sales Stage Id': '1-3F2U', 'Primary Revenue Amount': '', 'Assignment Excluded': '', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': ''}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '400', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHTP', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-2', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '2000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '400', 'Primary Revenue Win Probability': '20', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '2000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '300', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHU1', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-3', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '3000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '300', 'Primary Revenue Win Probability': '10', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '3000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '1200', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHUD', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-4', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '4000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '1200', 'Primary Revenue Win Probability': '30', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '4000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '1000', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHUP', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-5', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '5000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '1000', 'Primary Revenue Win Probability': '20', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '5000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '1400', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCI6Z', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-7', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '7000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '1400', 'Primary Revenue Win Probability': '20', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '7000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '0', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCI7B', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-8', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '8000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '0', 'Primary Revenue Win Probability': '0', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '8000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '0', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCI7Q', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-9', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '9000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '0', 'Primary Revenue Win Probability': '0', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '9000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '0', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCI82', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-10', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '10000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '0', 'Primary Revenue Win Probability': '0', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '10000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '100', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHTB', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-1', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '1000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '100', 'Primary Revenue Win Probability': '10', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '1000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '600', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': 'Submitted', 'Status': 'Accepted', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHV1', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'Opty-6', 'Business Value': '', 'Sales Stage Date': '11/09/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '6000', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '600', 'Primary Revenue Win Probability': '10', 'Sales Stage Id': '0V-X8J1I', 'Primary Revenue Amount': '6000', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/09/2022'}, {'Sales Method': 'ACAPS Application', 'Account Id': '1-DM5', 'Primary Position Id': '04-HKCSE', 'Primary Employee Id': '04-LH3UA', 'Primary Revenue Upside Amount': '', 'Expected Value': '0', 'Account': 'Momentum Manufacturing Systems, Inc.', 'Sales Stage': '', 'Status': 'Pending', 'Quality': '', 'Strategy': '', 'Id': '88-1XCHSR', 'Compelling Event': '', 'Executive Priority Flag': 'N', 'Name': 'test1', 'Business Value': '', 'Sales Stage Date': '11/07/2022', 'Postal Code': '94506', 'Primary Revenue Class': '', 'Primary Sales Rep Login': '', 'Split Flag': 'N', 'Sales Method Id': '0V-X8J1F', 'Description': '', 'Territory': '', 'Primary Revenue Type': '', 'Sales Rep': '', 'Primary Revenue Margin Amount': '', 'Partner Status': '', 'Reason Won Lost': '', 'Parent Opportunity Name': '', 'Region': '', 'Organization': 'Default Organization', 'Primary Revenue Downside Amount': '', 'Global Ultimate DUNS': '', 'S-S Instance': '', 'Primary Revenue Cost Amount': '', 'Parent HQ DUNS': '', 'Primary Revenue Committed Flag': 'N', 'DUNS Number': '', 'Channel': '', 'Priority Flag': 'N', 'Account Location': 'HQ', 'Primary Account Industry Id': '1-3E5F', 'Primary Territory Id': 'No Match Row Id', 'Primary Organization Id': '0-R9NH', 'Primary Address Id': '1-DM9+C', 'Row Status': 'N', 'Primary Revenue Expected Value': '0', 'Primary Revenue Win Probability': '0', 'Sales Stage Id': '', 'Primary Revenue Amount': '0', 'Assignment Excluded': 'N', 'Partner Status Read Only Flg': 'Y', 'Domestic Ultimate DUNS': '', 'Name Read Only Flg': 'N', 'Program': '', 'Created By Name': 'SIAADMIN', 'Currency Code': 'USD', 'Primary Revenue Close Date': '11/07/2022'}]\n  CUT Address: {'Address Id': '1-DM9+C', 'Address Name': '9800 Townsend Street, South San Francisco, CA', 'Street Address': '9800 Townsend Street', 'Account Id': '1-DM5', 'Id': '1-DM9+C', 'Street Address 2': '', 'City': 'South San Francisco', 'State': 'CA', 'Country': 'USA', 'Postal Code': '94506', 'IsPrimaryMVG': 'Y'}\n  Internal Division: [{'Name': 'Millennium Retail Finance Services RF ENU', 'IsPrimaryMVG': 'Y', 'Id': '1-19T', 'Location': 'INTERNAL-1-19T'}, {'Name': 'World Motors Corporation, Inc (AU ENU)', 'IsPrimaryMVG': 'N', 'Id': '1SIA-50H9', 'Location': ''}, {'Name': 'World Motors Finance Corporation (AU ENU)', 'IsPrimaryMVG': 'N', 'Id': '2SIA-12ZPG', 'Location': ''}]\n  Position: {'Name': 'IF 20 33 Relationship Manager', 'IsPrimaryMVG': 'Y', 'Id': '1-1JD', 'Active Login Name': 'CBAXTER'}\n  Assignment Group: {'Name': 'Corporate Banking', 'IsPrimaryMVG': 'Y', 'Id': '1-2ET1'}"
+      }
+    },
+    {
+      "case": "query_child_records",
+      "tool": "query_child_records",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "parent_id": "1-DM5",
+        "child_business_component": "Contact",
+        "fields": "First Name,Last Name",
+        "page_size": 5
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "Record 1:\n  Id: 1-8EJS\n  First Name: Meredith\n  Last Name: Aaron\n\nRecord 2:\n  Id: 1-1IVQ\n  First Name: Norm\n  Last Name: Dobson\n\nRecord 3:\n  Id: 1-1MDM\n  First Name: Michelle\n  Last Name: Esty\n\nRecord 4:\n  Id: 1-1JDW\n  First Name: Rene\n  Last Name: Mars\n\nRecord 5:\n  Id: 1-1I8H\n  First Name: Janine\n  Last Name: Saratoga"
+      }
+    },
+    {
+      "case": "query_child_records_json",
+      "tool": "query_child_records_json",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "parent_id": "1-DM5",
+        "child_business_component": "Contact",
+        "fields": "Last Name",
+        "page_size": 3
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "{\"items\": [{\"Id\": \"1-8EJS\", \"Last Name\": \"Aaron\", \"Link\": [{\"rel\": \"self\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5/Contact/1-8EJS\", \"name\": \"Contact\"}, {\"rel\": \"canonical\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5/Contact/1-8EJS\", \"name\": \"Contact\"}, {\"rel\": \"parent\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5\", \"name\": \"Account\"}]}, {\"Id\": \"1-1IVQ\", \"Last Name\": \"Dobson\", \"Link\": [{\"rel\": \"self\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5/Contact/1-1IVQ\", \"name\": \"Contact\"}, {\"rel\": \"canonical\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5/Contact/1-1IVQ\", \"name\": \"Contact\"}, {\"rel\": \"parent\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5\", \"name\": \"Account\"}]}, {\"Id\": \"1-1MDM\", \"Last Name\": \"Esty\", \"Link\": [{\"rel\": \"self\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5/Contact/1-1MDM\", \"name\": \"Contact\"}, {\"rel\": \"canonical\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5/Contact/1-1MDM\", \"name\": \"Contact\"}, {\"rel\": \"parent\", \"href\": \"https://siebel.example.com/siebel/v1.0/data/Account/Account/1-DM5\", \"name\": \"Account\"}]}], \"totalCount\": 5, \"hasMore\": true, \"nextStartRow\": 3, \"offset\": 0, \"pageSize\": 3}"
+      }
+    },
+    {
+      "case": "query_all_records",
+      "tool": "query_all_records",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "fields": "Name",
+        "searchspec": "[Country]='France'"
+      },
+      "requests": 2,
+      "result": {
+        "isError": false,
+        "text": "| Name |\n| --- |\n| Capital Investments France |\n\nRecords: 1 of 1"
+      }
+    },
+    {
+      "case": "error_bo_not_rest_enabled",
+      "tool": "query_data",
+      "arguments": {
+        "business_object": "Service Request",
+        "business_component": "Service Request",
+        "fields": "SR Number",
+        "page_size": 1
+      },
+      "requests": 1,
+      "result": {
+        "isError": true,
+        "text": "Business Object \"Service Request\" not found or not REST-enabled. Use list_business_objects to see available options."
+      }
+    },
+    {
+      "case": "error_unknown_field_in_searchspec",
+      "tool": "query_data",
+      "arguments": {
+        "business_object": "Account",
+        "business_component": "Account",
+        "fields": "Name",
+        "page_size": 1,
+        "searchspec": "[NoSuchField] = 'x'"
+      },
+      "requests": 2,
+      "result": {
+        "isError": true,
+        "text": "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
+      }
+    }
+  ]
+}

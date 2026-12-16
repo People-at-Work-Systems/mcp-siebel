@@ -30,7 +30,9 @@ from mcp_siebel.siebel_client import SiebelBCDescriptor, SiebelError, SiebelFiel
 from mcp_siebel.tools import SessionContext, ToolRegistry
 
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
-_BO_NOT_FOUND = 'Business Object "{bo}" not found. Use list_business_objects to see available options.'
+_BO_NOT_FOUND = (
+    'Business Object "{bo}" not found or not REST-enabled. Use list_business_objects to see available options.'
+)
 
 
 def _cache(
@@ -127,7 +129,7 @@ async def test_describe_business_object_bo_not_found() -> None:
     cache = _cache(resolve=None)
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_business_object", {"business_object": "Nope"}, _auth_session(cache))
-    assert resp.get("isError") is not True  # prose variant: _text, not _error
+    assert resp.get("isError") is True
     assert resp["content"][0]["text"] == _BO_NOT_FOUND.format(bo="Nope")
 
 
@@ -266,7 +268,7 @@ async def test_describe_repository_bo_not_found() -> None:
     cache = _cache(resolve=None)
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_repository", {"business_object": "Nope"}, _auth_session(cache))
-    assert resp.get("isError") is not True  # prose: _text
+    assert resp.get("isError") is True
     assert resp["content"][0]["text"] == _BO_NOT_FOUND.format(bo="Nope")
 
 

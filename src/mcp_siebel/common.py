@@ -47,6 +47,15 @@ def _error(text: str) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
+def _business_object_not_found(name: Any) -> dict[str, Any]:
+    # isError, not _text: a plain "not found" read as a successful empty answer,
+    # and the model went on to answer from a different Business Object.
+    return _error(
+        f'Business Object "{name}" not found or not REST-enabled. '
+        "Use list_business_objects to see available options."
+    )
+
+
 def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
     if isinstance(exc, SiebelError):
         log.error(

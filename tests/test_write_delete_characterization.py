@@ -23,6 +23,10 @@ from mcp_siebel.config import AppSettings
 from mcp_siebel.siebel_client import SiebelError
 from mcp_siebel.tools import SessionContext, ToolRegistry
 
+_BO_NOT_FOUND_TEXT = (
+    'Business Object "Nope" not found or not REST-enabled. Use list_business_objects to see available options.'
+)
+
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
 
 
@@ -117,8 +121,8 @@ async def test_create_record_bo_not_found(tmp_path) -> None:
     session = SessionContext(session_id="s1", username="t", client=client, cache=cache)
     reg = _write_registry(tmp_path)
     resp = await reg.call("create_record", {"business_object": "Nope", "data": {"Name": "x"}}, session)
-    assert resp.get("isError") is not True
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp.get("isError") is True
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.create_record.assert_not_called()
 
 
@@ -221,7 +225,7 @@ async def test_create_child_record_bo_not_found(tmp_path) -> None:
         {"business_object": "Nope", "parent_id": "1-P", "child_business_component": "Contact", "data": {"x": "y"}},
         session,
     )
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.create_child_record.assert_not_called()
 
 
@@ -260,7 +264,7 @@ async def test_delete_record_bo_not_found(tmp_path) -> None:
     session = SessionContext(session_id="s1", username="t", client=client, cache=cache)
     reg = _delete_registry(tmp_path)
     resp = await reg.call("delete_record", {"business_object": "Nope", "id": "1-DEL"}, session)
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.delete_record.assert_not_called()
 
 

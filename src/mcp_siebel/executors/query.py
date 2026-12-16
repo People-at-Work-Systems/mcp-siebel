@@ -20,13 +20,13 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from ..common import (
+    _business_object_not_found,
     _empty_result,
     _error,
     _error_result,
     _require_auth,
     _resolve_bo_bc,
     _result_dict,
-    _text,
     _validate_fields_arg,
 )
 from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
@@ -243,7 +243,8 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        return _text(f'Business Object "{effective["business_object"]}" not found.')
+        # return _text(f'Business Object "{effective["business_object"]}" not found.')
+        return _business_object_not_found(effective["business_object"])
     bad_fields = _validate_fields_arg(effective.get("fields"))
     if bad_fields:
         return _error(bad_fields)

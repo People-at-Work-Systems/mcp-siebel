@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..common import _error, _error_result, _require_auth, _text
+from ..common import _business_object_not_found, _error_result, _require_auth
 from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
@@ -135,8 +135,10 @@ async def execute_bc_describe(args: dict[str, Any], ctx: ToolContext, options: d
     if not resolved:
         # The prose variants return _text (informational); the JSON variants
         # return _error (so a programmatic caller can branch on isError).
-        msg = _BO_NOT_FOUND.format(bo=raw_bo)
-        return _error(msg) if options["json_output"] else _text(msg)
+        # msg = _BO_NOT_FOUND.format(bo=raw_bo)
+        # return _error(msg) if options["json_output"] else _text(msg)
+        # Both variants now return an error result (CR-9).
+        return _business_object_not_found(raw_bo)
 
     if source == "bc_descriptor":
         own_bo, outcome = await _descriptor_with_fallback(auth, resolved, bc)

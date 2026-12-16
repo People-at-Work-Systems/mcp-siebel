@@ -243,12 +243,13 @@ async def test_describe_bc_descriptor_non_50257_error_is_masked(tmp_path) -> Non
 
 
 @pytest.mark.asyncio
-async def test_describe_bc_descriptor_bo_not_found_prose_is_text(tmp_path) -> None:
+async def test_describe_bc_descriptor_bo_not_found_prose_is_error(tmp_path) -> None:
     reg = _reg(tmp_path, {"x": _describe(render="describe_bc_prose", bo_schema=True)})
     resp = await reg.call("x", {"business_object": "Nope"}, _auth(_cache(resolve=None)))
-    assert resp.get("isError") is not True  # prose: _text
+    assert resp.get("isError") is True
     assert resp["content"][0]["text"] == (
-        'Business Object "Nope" not found. Use list_business_objects to see available options.'
+        'Business Object "Nope" not found or not REST-enabled. '
+        "Use list_business_objects to see available options."
     )
 
 
@@ -258,7 +259,8 @@ async def test_describe_bc_descriptor_bo_not_found_json_is_error(tmp_path) -> No
     resp = await reg.call("x", {"business_object": "Nope"}, _auth(_cache(resolve=None)))
     assert resp.get("isError") is True  # json: _error
     assert resp["content"][0]["text"] == (
-        'Business Object "Nope" not found. Use list_business_objects to see available options.'
+        'Business Object "Nope" not found or not REST-enabled. '
+        "Use list_business_objects to see available options."
     )
 
 

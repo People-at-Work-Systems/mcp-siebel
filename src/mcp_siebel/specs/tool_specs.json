@@ -646,7 +646,7 @@
       }
     },
     "list_rest_enabled_components": {
-      "description": "Discover the Business Components actually exposed through the REST data API for each Business Object. Returns a BO to BC list map. Builds on list_business_objects and describe_repository; use it to find what is really exposed before calling query_data or describe_business_object. With no business_object, the BO list is capped by the discovery_max_business_objects setting and the result is marked truncated if more BOs exist.",
+      "description": "Discover the Business Components actually exposed through the REST data API for each Business Object. Returns a BO to BC list map. Uses the same REST describe calls as list_business_objects and describe_business_object; use it to find what is really exposed before calling query_data or describe_business_object. With no business_object, the BO list is capped by the discovery_max_business_objects setting and the result is marked truncated if more BOs exist.",
       "kind": "python",
       "enabled": true,
       "annotations": {

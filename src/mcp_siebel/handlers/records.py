@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..common import (
+    _business_object_not_found,
     _error,
     _error_result,
     _require_auth,
@@ -33,7 +34,8 @@ async def _aggregate_data(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
         return auth
     resolved = await auth.cache.resolve_business_object(str(args["business_object"]))
     if not resolved:
-        return _text(f'Business Object "{args["business_object"]}" not found.')
+        # return _text(f'Business Object "{args["business_object"]}" not found.')
+        return _business_object_not_found(args["business_object"])
     bc = str(args.get("business_component") or resolved)
     field = str(args["field"])
     operation = str(args["operation"])
@@ -125,7 +127,8 @@ async def _query_all_records(args: dict[str, Any], ctx: ToolContext) -> dict[str
         return auth
     resolved = await auth.cache.resolve_business_object(str(args["business_object"]))
     if not resolved:
-        return _text(f'Business Object "{args["business_object"]}" not found.')
+        # return _text(f'Business Object "{args["business_object"]}" not found.')
+        return _business_object_not_found(args["business_object"])
     bc = str(args.get("business_component") or resolved)
     fields_err = _validate_fields_arg(args.get("fields"))
     if fields_err:

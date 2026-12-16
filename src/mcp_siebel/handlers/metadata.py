@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..common import _error_result, _json_text, _require_auth, _text
+from ..common import _business_object_not_found, _error_result, _json_text, _require_auth, _text
 from ..siebel_client import SiebelError
 
 if TYPE_CHECKING:
@@ -53,14 +53,15 @@ async def _list_rest_enabled_components(args: dict[str, Any], ctx: ToolContext) 
     enumerates every BO (capped by ``discovery_max_business_objects``) and lists
     BCs per BO — an N+1 of describe calls mitigated by the SchemaCache and the
     cap. A BO whose describe fails shows ``(none)`` rather than aborting the
-    sweep. Builds on ``list_business_objects`` and ``describe_repository``."""
+    sweep. Uses the REST describe calls (SchemaCache), not the repository."""
     auth = _require_auth(ctx)
     if isinstance(auth, dict):
         return auth
     if args.get("business_object"):
         resolved = await auth.cache.resolve_business_object(str(args["business_object"]))
         if not resolved:
-            return _text(f'Business Object "{args["business_object"]}" not found.')
+            # return _text(f'Business Object "{args["business_object"]}" not found.')
+            return _business_object_not_found(args["business_object"])
         try:
             bcs = await auth.cache.get_business_components(resolved)
         except SiebelError as exc:
