@@ -60,9 +60,10 @@ answered `Business Object "X" not found.` as ordinary text. On a standard
 install `Service Request` is not REST-enabled (SBL-EAI-50297), and in a
 ChatGPT test the model read the plain text as a result and answered from
 Activities instead. Every tool now returns an error result:
-`Business Object "X" not found or not REST-enabled. Use list_business_objects
-to see available options.` This changes behaviour that characterization tests
-had pinned; the prose describe tools used to return plain text on purpose.
+`Business Object "X" not found or not REST-enabled. List the available
+Business Objects to see the options.` (no tool name: `common.py` stays
+name-free). This changes behaviour that characterization tests had pinned;
+the prose describe tools used to return plain text on purpose.
 
 **F2. get_record_with_children returns a large flat record.** Child records
 and multi-value groups come back as Python-style dicts inside one record
@@ -94,9 +95,21 @@ OR / `<>` form.
 **F6. Model behaviour the spec can only steer.** Guessing picklist values
 (`[Status] = 'Open'`, `[Type] = 'Service Request'`) and standing in another
 Business Object for one that is not REST-enabled. Two rules were added to
-`siebel_usage_guide`. Counting rows itself instead of calling `count_records`
-(one off-by-one in a per-country table) is already forbidden there and still
-happens occasionally.
+`siebel_usage_guide`, and the no-substitution rule is repeated in the
+`list_business_objects` and `list_rest_enabled_components` descriptions,
+where the model reads it at the moment it picks a Business Object. After
+that, the German "service requests" prompt was answered correctly in 5 of 6
+conversations; the sixth still answered from Action. Counting rows itself
+instead of calling `count_records` (one off-by-one in a per-country table) is
+already forbidden in `siebel_usage_guide` and still happens occasionally.
+
+**F7. Siebel errors the model could correct were masked generically.**
+SBL-EAI-50297 (BO not REST-enabled), SBL-DAT-00501 (invalid searchspec, e.g.
+`IN`) and SBL-DAT-00416 (unknown field) all became "could not be retrieved",
+so the model gave up, or probed other Business Objects. `_error_result` now
+returns a specific masked text for each, saying what to do next (tell the
+user / check the syntax and retry once / check the field names and retry
+once). Every other error keeps the generic text.
 
 ## How this is kept true
 

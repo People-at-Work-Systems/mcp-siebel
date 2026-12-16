@@ -130,7 +130,7 @@ token is set.
 
 ```bash
 uv sync --extra dev          # install runtime + dev/http extras
-uv run python -m pytest -q   # full suite (~377 tests, mocked HTTP — no live Siebel)
+uv run python -m pytest -q   # full suite (mocked HTTP — no live Siebel)
 uv run ruff check src tests
 uv run mypy src              # src only; tests carry pre-existing annotation debt
 ```
