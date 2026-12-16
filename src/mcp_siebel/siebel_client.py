@@ -706,6 +706,33 @@ def _normalise_fields(fields: list[str] | str | None) -> list[str] | None:
     return clean if clean else None
 
 
+# Siebel REST honours "Field:desc" / "Field:asc" (any case) and a bare field
+# (ascending). SQL-style "Field DESC" and "Field(DESCENDING)" are silently
+# ignored, so a "most recent first" query came back oldest first. Rewrite those
+# forms. Only the upper-case keyword is rewritten after a space, so a field
+# whose name ends in "Desc" (e.g. "Short Desc") is left alone.
+_SORT_SUFFIX = re.compile(
+    r"^(?P<field>.+?)\s*(?:"
+    r"\(\s*(?P<paren>(?i:ASC|ASCENDING|DESC|DESCENDING))\s*\)"
+    r"|\s(?P<space>ASC|ASCENDING|DESC|DESCENDING)"
+    r"|:(?P<colon>(?i:ASCENDING|DESCENDING))"
+    r")$"
+)
+
+
+def _normalise_sort_spec(sort_spec: str) -> str:
+    parts = []
+    for part in sort_spec.split(","):
+        part = part.strip()
+        match = _SORT_SUFFIX.match(part)
+        if match:
+            keyword = match.group("paren") or match.group("space") or match.group("colon")
+            part = f"{match.group('field').strip()}:{'desc' if keyword.upper().startswith('DESC') else 'asc'}"
+        if part:
+            parts.append(part)
+    return ",".join(parts)
+
+
 def _query_params(
     search_spec: str | None,
     fields: list[str] | str | None,
@@ -726,7 +753,8 @@ def _query_params(
     if clean_fields:
         params["fields"] = ",".join(clean_fields)
     if sort_spec:
-        params["sortspec"] = sort_spec
+        # params["sortspec"] = sort_spec
+        params["sortspec"] = _normalise_sort_spec(sort_spec)
     if offset:
         params["StartRowNum"] = str(offset)
     # ViewMode is opt-in: ``None`` (the default for every existing caller) omits

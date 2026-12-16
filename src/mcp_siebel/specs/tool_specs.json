@@ -51,7 +51,7 @@
       "type": "string"
     },
     "sort_spec": {
-      "description": "Optional sort expression, e.g. 'Name' or 'Created DESC'.",
+      "description": "Optional sort: 'Field:asc' or 'Field:desc', several separated by commas, e.g. 'Created:desc' or 'Status:asc,Name:asc'. A bare field name sorts ascending.",
       "type": "string"
     }
   },
@@ -551,8 +551,10 @@
         "Case-insensitive matching: [Name] ~LIKE 'acme*'.",
         "Empty values: [Field] IS NULL, [Field] IS NOT NULL.",
         "Combine conditions with AND / OR / NOT and use parentheses: ([Status] = 'Open' OR [Status] = 'Pending') AND [Priority] = 'High'.",
+        "There is no IN or NOT IN in Siebel REST searchspecs (rejected as invalid): write ([Status] = 'A' OR [Status] = 'B'), or [Status] <> 'A' AND [Status] <> 'B'.",
         "Dates use MM/DD/YYYY: [Created] >= '01/01/2026'. Resolve relative dates with calculate_date first; Today() and arithmetic such as Today()-30 also work.",
-        "Fields listed only by describe_repository may be used in a searchspec or sort_spec, but not in 'fields'."
+        "Fields listed only by describe_repository may be used in a searchspec or sort_spec, but not in 'fields'.",
+        "Sorting (sort_spec, not searchspec): 'Created:desc' for newest first, 'Name:asc' or just 'Name' for ascending, several separated by commas."
       ],
       "input_schema": {
         "properties": {
@@ -887,6 +889,8 @@
         "Field names differ between Siebel installations. Before querying, creating or updating a Business Component, call describe_business_object and use only the field names it returns in 'fields' and 'data'.",
         "Fields that exist only in describe_repository may be used in searchspec/sort_spec but not in 'fields'. If you filter or sort by such a field, tell the user it cannot be shown.",
         "Call get_query_syntax before building your first searchspec.",
+        "Before filtering on a picklist field such as Status or Type, get its allowed values (describe_repository for the LOV type, then get_list_of_values). Never guess values such as 'Open'.",
+        "If no Business Object in list_business_objects matches what the user asks for (for example service requests), say that this data is not available through this connection. Do not substitute another Business Object or guess a Type value to stand in for it.",
         "If a query returns only Id values, some requested field names were invalid: call describe_business_object and retry with valid names.",
         "An empty result can also mean the current user has no visibility on those records. Say that no records were found; do not claim that none exist.",
         "Use count_records for counts and aggregate_data for sums, averages, minimums and maximums. Never compute or estimate numbers yourself, and never reuse a number from an earlier turn.",

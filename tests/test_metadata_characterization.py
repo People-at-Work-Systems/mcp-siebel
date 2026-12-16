@@ -358,9 +358,13 @@ async def test_get_query_syntax_returns_static_text() -> None:
         "Empty values: [Field] IS NULL, [Field] IS NOT NULL.",
         "Combine conditions with AND / OR / NOT and use parentheses: "
         "([Status] = 'Open' OR [Status] = 'Pending') AND [Priority] = 'High'.",
+        "There is no IN or NOT IN in Siebel REST searchspecs (rejected as invalid): write "
+        "([Status] = 'A' OR [Status] = 'B'), or [Status] <> 'A' AND [Status] <> 'B'.",
         "Dates use MM/DD/YYYY: [Created] >= '01/01/2026'. Resolve relative dates with "
         "calculate_date first; Today() and arithmetic such as Today()-30 also work.",
         "Fields listed only by describe_repository may be used in a searchspec or sort_spec, "
         "but not in 'fields'.",
+        "Sorting (sort_spec, not searchspec): 'Created:desc' for newest first, 'Name:asc' or just "
+        "'Name' for ascending, several separated by commas.",
     ]
     assert resp["content"][0]["text"] == "\n".join(expected_lines)
