@@ -75,6 +75,8 @@ class AppSettings(BaseSettings):
     # Siebel workspace whose repository describe_repository reads (repository
     # resource API, /workspace/<name>/Business Component/<bc>/Field).
     repository_workspace: str = "MAIN"
+    # First day of the week for calculate_date ("this week", "start of week").
+    week_start: str = Field(default="monday", pattern="^(?i)(monday|sunday)$")
 
     # -- Demo mode ------------------------------------------------------------
     demo_enabled: bool = False

@@ -185,7 +185,7 @@
       }
     },
     "calculate_date": {
-      "description": "Resolve a natural-language date ('today', 'next Monday', 'end of quarter', 'in 30 days') to MM/DD/YYYY. Always call this before using a relative date in a searchspec or in create/update data; never calculate dates yourself.",
+      "description": "Resolve a relative date to MM/DD/YYYY, or a named period to a from/to range. Understands: today, tomorrow, yesterday; this/next/last <weekday>; this/next/last week|month|quarter|year (range); start of / end of this/next/last week|month|quarter|year; in N days|weeks|months|years; N days|weeks|months|years ago. For 'this week' and similar, one call returns both dates and a ready searchspec condition. Always call this before using a relative date in a searchspec or in create/update data; never calculate dates yourself.",
       "kind": "python",
       "enabled": true,
       "annotations": {
@@ -196,7 +196,7 @@
       "input_schema": {
         "properties": {
           "expression": {
-            "description": "Natural-language date expression, e.g. 'today', 'next Monday', 'end of month'.",
+            "description": "Date expression, e.g. 'today', 'next Monday', 'this week', 'end of quarter', '30 days ago'.",
             "type": "string"
           }
         },
