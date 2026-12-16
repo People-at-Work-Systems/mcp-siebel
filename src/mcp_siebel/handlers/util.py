@@ -167,7 +167,8 @@ async def _calculate_date(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
 async def _web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if not ctx.settings.brave_search_api_key:
         return _error("Web search is not configured. Set BRAVE_SEARCH_API_KEY.")
-    async with httpx.AsyncClient(timeout=20) as client:
+    # async with httpx.AsyncClient(timeout=20) as client:
+    async with httpx.AsyncClient(timeout=ctx.settings.web_search_timeout_ms / 1000) as client:
         response = await client.get(
             "https://api.search.brave.com/res/v1/web/search",
             params={"q": args["query"], "count": int(args.get("count") or 5)},

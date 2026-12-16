@@ -1,9 +1,78 @@
-"""Runtime configuration for the Siebel MCP service — environment-variable driven."""
+"""Runtime configuration for the Siebel MCP service.
+
+Sources, highest precedence first: CLI flags (the entry points turn them into
+env vars), environment variables (``SIEBEL_`` prefix), ``.env``, the JSON
+server config file named by ``SIEBEL_CONFIG`` (or ``--config``), then the
+defaults below. The JSON file uses the setting names as keys
+(``"http_port": 8201``); see docs/configuration.md and
+server-config.example.json.
+"""
 
 from __future__ import annotations
 
-from pydantic import AliasChoices, Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import json
+import os
+from typing import Any
+
+from pydantic import AliasChoices, Field, ValidationError, model_validator
+from pydantic.fields import FieldInfo
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+# Settings that must not come from the JSON file: secrets stay in env vars (or
+# a secret store that sets them), so the config file can be shared and diffed.
+_SECRET_SETTINGS = frozenset({"api_token", "brave_search_api_key"})
+
+
+class ConfigFileError(ValueError):
+    """The JSON server config file is unreadable or invalid. The message names
+    the file and the key."""
+
+
+def _config_file_path() -> str:
+    return os.environ.get("SIEBEL_CONFIG", "").strip()
+
+
+def _read_config_file(settings_cls: type[BaseSettings]) -> dict[str, Any]:
+    """Load and check the JSON server config file. Keys are setting names;
+    keys starting with '_' or '$' are comments and ignored. Unknown keys and
+    secrets fail closed, like the auth config."""
+    path = _config_file_path()
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except OSError as exc:
+        raise ConfigFileError(f"{path}: not readable: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ConfigFileError(f"{path}: invalid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigFileError(f"{path}: must be a JSON object")
+    known = set(settings_cls.model_fields)
+    values: dict[str, Any] = {}
+    for key, value in data.items():
+        if key.startswith(("_", "$")):
+            continue
+        if key in _SECRET_SETTINGS:
+            raise ConfigFileError(f"{path}: '{key}' is a secret; set it as an environment variable instead")
+        if key not in known:
+            raise ConfigFileError(f"{path}: unknown key '{key}'")
+        values[key] = value
+    return values
+
+
+class _JsonConfigFileSource(PydanticBaseSettingsSource):
+    """Settings source for the JSON server config file (SIEBEL_CONFIG)."""
+
+    def __init__(self, settings_cls: type[BaseSettings]) -> None:
+        super().__init__(settings_cls)
+        self._values = _read_config_file(settings_cls)
+
+    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
+        return self._values.get(field_name), field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        return dict(self._values)
 
 
 class AppSettings(BaseSettings):
@@ -121,6 +190,10 @@ class AppSettings(BaseSettings):
     http_host: str = Field(default="0.0.0.0", alias="SIEBEL_HTTP_HOST")
     http_port: int = Field(default=8201, ge=1, le=65535, alias="SIEBEL_HTTP_PORT")
 
+    # -- External services ----------------------------------------------------
+    # HTTP timeout for web_search (Brave Search API), separate from Siebel's.
+    web_search_timeout_ms: int = Field(default=20_000, ge=1_000)
+
     # -- Secrets (prefixed to stay consistent with SIEBEL_ namespace) ---------
     brave_search_api_key: str = ""
     # Bearer token guarding the HTTP/SSE server. Accepts both MCP_API_TOKEN
@@ -131,6 +204,18 @@ class AppSettings(BaseSettings):
         default="",
         validation_alias=AliasChoices("MCP_API_TOKEN", "SIEBEL_API_TOKEN"),
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Env (and .env) override the JSON file; the file overrides defaults.
+        return (init_settings, env_settings, dotenv_settings, _JsonConfigFileSource(settings_cls), file_secret_settings)
 
     @model_validator(mode="after")
     def _compose_url(self) -> AppSettings:
@@ -147,5 +232,14 @@ class AppSettings(BaseSettings):
         return self
 
 
+# def load_settings() -> AppSettings:
+#     return AppSettings()
 def load_settings() -> AppSettings:
-    return AppSettings()
+    """Build the settings. A bad value raises ConfigFileError naming the
+    setting, and the config file when one is in use."""
+    try:
+        return AppSettings()
+    except ValidationError as exc:
+        where = f"{_config_file_path()}: " if _config_file_path() else ""
+        problems = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+        raise ConfigFileError(f"{where}invalid setting(s): {problems}") from exc

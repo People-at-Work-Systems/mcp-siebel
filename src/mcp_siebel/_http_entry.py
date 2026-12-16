@@ -21,11 +21,16 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(prog="mcp-siebel-http")
     parser.add_argument("--auth-config", dest="auth_config", default=None, help="Path to the auth config JSON")
+    # --config names the JSON server config file (same as SIEBEL_CONFIG); env
+    # vars and the flags below still override values in it.
+    parser.add_argument("--config", dest="config", default=None, help="Path to the server config JSON")
     # --host/--port override SIEBEL_HTTP_HOST/SIEBEL_HTTP_PORT (same precedence
     # as --auth-config over SIEBEL_AUTH_CONFIG).
     parser.add_argument("--host", dest="host", default=None, help="Bind address (default 0.0.0.0)")
     parser.add_argument("--port", dest="port", default=None, help="Bind port (default 8201)")
     args, _unknown = parser.parse_known_args()
+    if args.config:
+        os.environ["SIEBEL_CONFIG"] = args.config
     if args.auth_config:
         os.environ["SIEBEL_AUTH_CONFIG"] = args.auth_config
     if args.host:
@@ -39,9 +44,12 @@ def main() -> None:
         # importing the app — http_server re-loads it for wiring, but the
         # import itself would surface the error as a traceback.
         from mcp_siebel import auth_config
-        from mcp_siebel.config import load_settings
+        from mcp_siebel.config import ConfigFileError, load_settings
 
-        settings = load_settings()
+        try:
+            settings = load_settings()
+        except ConfigFileError as e:
+            raise SystemExit(f"config error: {e}") from e
         auth_config.load_auth_config(settings, transport="http")
 
         from mcp_siebel.http_server import app  # noqa: F401  (imports fastapi)

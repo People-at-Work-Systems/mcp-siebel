@@ -264,7 +264,8 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
         page_size = 1
         offset = 0
     else:
-        page_size = int(effective.get("page_size") or 20)
+        # page_size = int(effective.get("page_size") or 20)
+        page_size = int(effective.get("page_size") or ctx.settings.default_page_size)
         offset = int(effective.get("offset") or 0)
     fields = effective.get("fields")
     sort_spec = effective.get("sort_spec")
@@ -299,7 +300,7 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
             # The empty result must reflect the page_size/offset actually used
             # (the count path forces page_size=1); _empty_result reads them
             # from its arg, so override with the computed values.
-            empty = _empty_result(effective)
+            empty = _empty_result(effective, ctx.settings.default_page_size)
             empty["pageSize"] = page_size
             empty["offset"] = offset
             return RENDERERS[render](empty)
