@@ -627,7 +627,7 @@
       }
     },
     "list_business_objects": {
-      "description": "List all Siebel Business Objects available through the REST API. Call this when you do not know the exact Business Object name; never guess it.",
+      "description": "List all Siebel Business Objects available through the REST API. Call this when you do not know the exact Business Object name; never guess it. If no Business Object matches the kind of record the user asked for, that data is not available through this connection: say so. Do not answer from another Business Object instead, even one with similar fields, and do not relabel its records as the kind the user asked for.",
       "kind": "bc_describe",
       "enabled": true,
       "render": "list_prose",
@@ -651,7 +651,7 @@
       }
     },
     "list_rest_enabled_components": {
-      "description": "Discover the Business Components actually exposed through the REST data API for each Business Object. Returns a BO to BC list map. Uses the same REST describe calls as list_business_objects and describe_business_object; use it to find what is really exposed before calling query_data or describe_business_object. With no business_object, the BO list is capped by the discovery_max_business_objects setting and the result is marked truncated if more BOs exist.",
+      "description": "Discover the Business Components actually exposed through the REST data API for each Business Object. Returns a BO to BC list map. Uses the same REST describe calls as list_business_objects and describe_business_object; use it to find what is really exposed before calling query_data or describe_business_object. If no Business Object matches the kind of record the user asked for, that data is not available through this connection: say so. Do not answer from another Business Object instead, even one with similar fields, and do not relabel its records as the kind the user asked for. With no business_object, the BO list is capped by the discovery_max_business_objects setting and the result is marked truncated if more BOs exist.",
       "kind": "python",
       "enabled": true,
       "annotations": {
