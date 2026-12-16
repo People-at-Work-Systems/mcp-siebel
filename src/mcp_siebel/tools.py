@@ -418,6 +418,14 @@ def _assemble_python(entry: dict[str, Any], name: str) -> ToolHandler:
     return handler
 
 
+# Description of the session tool in oauth2 mode (see _load_valid_tools).
+_OAUTH2_SESSION_TOOL_DESCRIPTION = (
+    "Report which Siebel user this connection is signed in as. Sign-in is handled by the "
+    "client's OAuth login, so no call is needed before other tools. Call it only when the "
+    "user asks who they are signed in as."
+)
+
+
 _KINDS: dict[str, _KindSpec] = {
     "python": _KindSpec(
         name="python",
@@ -664,6 +672,12 @@ class ToolRegistry:
             # Forced here, after all spec validation, so no spec (bundled or
             # operator-supplied) can weaken it on load or hot-reload.
             session_spec.input_schema = {"type": "object", "properties": {}, "additionalProperties": False}
+            # The spec's description is written for the session-id flow ("call
+            # this before any other tool, pass the session_id on"). Under
+            # oauth2 that makes the model call it first in every conversation
+            # and after every error, for nothing. Forced like the schema, and
+            # name-free so this module stays free of tool names.
+            session_spec.description = _OAUTH2_SESSION_TOOL_DESCRIPTION
         return built, preferred_fields, session_name
 
     def _exposed_tools(self, built: dict[str, ToolSpec]) -> list[dict[str, Any]]:

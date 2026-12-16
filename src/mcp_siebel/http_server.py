@@ -73,7 +73,7 @@ from .notifications import McpSessionBroadcaster, SseSubscribers, make_spec_chan
 from .oauth import EdgeTokenVerifier, UserTokenProvider, request_token_var
 from .schema_cache import SchemaCache
 from .siebel_client import SiebelClient
-from .system_prompt import load_instructions
+from .system_prompt import load_instructions, tools_are_read_only
 from .tools import SessionContext, SessionStore, ToolRegistry
 from .watcher import ToolSpecWatcher
 
@@ -317,7 +317,10 @@ def _ensure_session_client(session: SessionContext) -> None:
 
 # LLM-facing server instructions, delivered in the Initialize handshake —
 # the oauth2 variant mentions no credentials and no session id.
-_INSTRUCTIONS = load_instructions(registry.session_tool_name, auth.config.mode)
+# _INSTRUCTIONS = load_instructions(registry.session_tool_name, auth.config.mode)
+_INSTRUCTIONS = load_instructions(
+    registry.session_tool_name, auth.config.mode, read_only=tools_are_read_only(registry.list_tools())
+)
 
 _mcp = Server("siebel-crm", instructions=_INSTRUCTIONS, on_list_tools=_list_tools, on_call_tool=_call_tool)
 
