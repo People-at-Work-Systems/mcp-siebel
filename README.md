@@ -29,7 +29,7 @@ Planned direction (not a commitment): [ROADMAP.md](ROADMAP.md).
 
 ## Siebel prerequisites
 
-- Oracle Siebel **26.2+** with the **REST API** enabled (SWSE / Siebel REST
+- Oracle Siebel **26.2+** with the **REST API** enabled (Siebel REST
   interface).
 - Network access from this server to the Siebel REST endpoint
   (`SIEBEL_BASE_URL`, or `SIEBEL_HOST` + `SIEBEL_SCHEME`).
