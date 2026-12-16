@@ -120,7 +120,7 @@
         },
         "enabled": {
           "type": "boolean",
-          "description": "The single on/off switch for a tool. false hides it from list_tools() and refuses it in call(). Mandatory on every entry \u2014 there is no silent default, so a deployer must opt in to each tool explicitly. The bundled spec sets enabled: false on its 7 write/delete/external tools (read-only by default) and enabled: true on the rest; flip enabled: true in an override spec to turn a tool on \u2014 no env var."
+          "description": "The single on/off switch for a tool. false hides it from list_tools() and refuses it in call(). Mandatory on every entry \u2014 there is no silent default, so a deployer must opt in to each tool explicitly. The bundled spec sets enabled: false on its 8 write/delete/external tools plus the opt-in read tool get_employee_responsibilities (read-only by default), and enabled: true on the rest; flip enabled: true in an override spec to turn a tool on \u2014 no env var."
         },
         "establishes_session": {
           "type": "boolean",

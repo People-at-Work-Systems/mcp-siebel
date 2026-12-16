@@ -24,27 +24,43 @@ Roadmap (planning, not commitments): [`ROADMAP.md`](ROADMAP.md).
 ```
 src/mcp_siebel/
   config.py          AppSettings (env-driven, SIEBEL_ prefix + MCP_API_TOKEN alias)
-  tools.py           ToolRegistry, spec loader, _deref, ToolSnapshot, call()
+  auth_config.py     the JSON auth config (SIEBEL_AUTH_CONFIG): sso_header/oauth2
+                     modes, fail-closed startup rules — dependency-light (stdio-safe)
+  tools.py           ToolRegistry, spec loader, _deref, ToolSnapshot, call();
+                     python-kind `options` blocks + the validate_options hook
   kinds.py            _KindSpec, _SpecError, _COMMON_FIELDS (no deps on tools/executors)
   common.py          shared framework helpers (_error, _require_auth, _format_arg_errors, …)
   renderers.py        renderer registry + families; validate_render
-  siebel_client.py   httpx AsyncClient wrapper; TLS verify (verify_tls/ca_bundle)
+  siebel_client.py   httpx AsyncClient wrapper; TLS verify; bearer/sso/basic modes;
+                     GET-only 401 retry, redacted error logs, opt-in ViewMode
   schema_cache.py     BC descriptor cache
-  context.py         SessionContext, ToolContext, correlation middleware
-  stdio.py            stdio transport (no fastapi import)
-  http_server.py       FastAPI + MCP SSE transport (the [http] extra)
+  context.py         correlation middleware (contextvars)
+  identity.py        inbound identity: IdentityResolver protocol, CallerIdentity
+                     (human / trusted_header) — [http]-gated surface
+  oauth.py           EdgeTokenVerifier (JWKS/JWT checks) + UserTokenProvider
+                     (token exchange / forward) — [http]-gated surface
+  stdio.py            stdio transport (no fastapi import; refuses oauth2 at startup)
+  http_server.py       FastAPI; mode-dependent: legacy SSE + api-token guard
+                      (sso_header) / Streamable HTTP at /mcp + bearer-guarded REST
+                      with principal-bound sessions (oauth2)
   notifications.py    tools/list_changed + REST ETag/SSE fan-out
   watcher.py          watchfiles spec hot-reload watcher
   executors/          one generic executor per kind (bc_query, bc_upsert, bc_read,
                       bc_delete, bc_describe, static_text); _validation.py (bind/required)
   handlers/           the "python"-kind escape hatch (auth, records, children, metadata,
-                      probe, util). Framework code must NOT import from here.
+                      probe, responsibilities, util). Framework code must NOT import
+                      from here; optional module-level validate_options(options) is the
+                      fail-closed load-time hook for python-kind `options` blocks.
   specs/
     tool_specs.json         the bundled tool spec (the single source of truth)
     tool_specs.schema.json  JSON Schema for editor validation (authoring aid)
-  prompts/siebel-system.md  the bundled system prompt
-tests/                 ~377 tests, mocked HTTP (no live Siebel needed)
-docs/                  tool-specs.md, mcp-clients.md, reviews/, specs/
+    auth_config.schema.json JSON Schema of the auth config (generated from the model)
+  prompts/siebel-system.md  the bundled system prompt (mode-dependent auth section)
+tests/                 ~520 tests, mocked HTTP (no live Siebel needed)
+docs/                  tool-specs.md, auth-config.md, deployment-edge.md,
+                      mcp-clients.md, examples/, reviews/, specs/
+dev/edge-sandbox/      local docker-compose edge sandbox (Keycloak placeholder,
+                      Siebel mock) — a test/dev aid, never in the wheel
 ```
 
 Entry points: `mcp-siebel` → `stdio:main`; `mcp-siebel-http` → `_http_entry:main`.
@@ -59,8 +75,9 @@ under a lock. `list_tools()` and `call()` read that reference exactly once per
 request, so a request never mixes data from two spec versions.
 
 **Per-tool `enabled` is mandatory** (fail-closed — no silent default). The
-bundled spec sets `enabled: false` on the 8 write/delete/external tools
-(read-only by default) and `enabled: true` on the other 21.
+bundled spec sets `enabled: false` on its 9 opt-out tools — the 8
+write/delete/external tools plus the opt-in read tool
+`get_employee_responsibilities` — and `enabled: true` on the other 21.
 
 **Argument validation at call time.** `call()` hot-reloads, then validates
 `arguments` against the tool's resolved `input_schema` (a `Draft202012Validator`
@@ -79,6 +96,14 @@ is rejected as an unknown property.
 from each `_KindSpec`; the per-executor `validate` callbacks hold only
 kind-specific logic (enums, render family, bind, bind types).
 
+**Python-kind `options` blocks.** A `python` entry may carry an `options`
+object (string keys). `ToolRegistry.call` hands it to the handler via
+`ctx.tool_options`, taken from the same snapshot as the handler (atomicity).
+A handler module may offer `validate_options(options)`; the loader calls it on
+EVERY load — including entries without a block (then `{}`) — so a handler can
+reject a spec omitting required options at load time. An options-only change
+swaps the snapshot without bumping `spec_version`/firing `tools/list_changed`.
+
 **Hot-reload.** A `watchfiles` watcher (started by both transports) plus a
 lazy mtime fallback in `list_tools()`/`snapshot()`/`call()` rebuilds the
 snapshot on a spec change. Keep-last-valid-on-reload / clear-on-first-load: a
@@ -94,7 +119,21 @@ at 100 (a deeper non-cyclic chain is a load error, not a crash).
 (the transports read its name from `session_tool_name`). Both transports always
 create a FRESH session for the session tool — a caller-supplied `session_id`
 for that call is ignored, so `authenticate` can't rebind an existing session to
-a different identity.
+a different identity. In `oauth2` mode the registry forces the session tool's
+schema to empty on every load (an operator spec cannot re-open identity
+arguments).
+
+**Auth modes** (`docs/auth-config.md`, `docs/deployment-edge.md`). The JSON
+auth config (`SIEBEL_AUTH_CONFIG`, read once at startup, fail-closed) selects
+the Siebel-side mode: `sso_header` (the 0.2.2 trusted-header behaviour, dev
+only — never in `prod`, refused on stdio) or `oauth2` (production): the OAuth
+edge forwards the user's access token; `EdgeTokenVerifier` checks it locally
+(JWKS, issuer, expiry, audience, scopes, typ=Bearer), `UserTokenProvider`
+obtains the per-user Siebel token (RFC 8693 exchange or audience-checked
+forward — never a fallback to a shared/technical identity), and Streamable
+HTTP at `/mcp` is the MCP transport with principal-bound sessions (the
+legacy SSE transport is not served in this mode). No login/redirect/callback
+endpoint exists in the server — the edge authenticates the person.
 
 **TLS.** `SiebelClient` verifies the Siebel certificate by default
 (`SIEBEL_VERIFY_TLS=true`; `SIEBEL_CA_BUNDLE` overrides to a CA bundle path).
@@ -108,9 +147,17 @@ token is set.
 ## Invariants pinned by tests (do not break)
 
 - **`tests/test_packaging.py`** — `import mcp_siebel.stdio` must not pull
-  `fastapi`/`prometheus_fastapi_instrumentator` into `sys.modules` (those are
-  `[http]`-gated). Do not add such an import to `__init__.py`, `stdio.py`,
+  `fastapi`/`prometheus_fastapi_instrumentator` (nor the oauth/http modules:
+  `mcp_siebel.oauth`, `mcp_siebel.identity`, `mcp_siebel.http_server`) into
+  `sys.modules` (those are `[http]`-gated); `auth_config` stays dependency-light
+  (no fastapi/jwt). Do not add such an import to `__init__.py`, `stdio.py`,
   `tools.py`, or `common.py`.
+- **`tests/test_auth_config.py` / `test_oauth2_http.py`** — every auth-config
+  startup rule; the oauth2 surface (401 challenge, RFC 9728, principal-bound
+  sessions, host-application contract shape, no legacy SSE in oauth2).
+- **`tests/test_python_options.py`** — the `options`/`validate_options`
+  contract incl. the always-run rule (a spec omitting required options fails
+  at load, not at the first call).
 - **`tests/test_framework_no_handler_imports.py`** — framework code
   (`tools`, `kinds`, `common`, `renderers`, `executors/`, `context`,
   `notifications`, `watcher`, `siebel_client`, `schema_cache`) must not import
@@ -123,13 +170,13 @@ token is set.
   required (no default).
 - **`tests/test_tool_specs.py`** — every bundled entry declares a known kind
   with valid options, resolves a real handler (for `python`), and carries an
-  explicit `enabled`; all 29 load.
+  explicit `enabled`; all 30 load.
 
 ## Running things
 
 ```bash
 uv sync --extra dev          # install runtime + dev/http extras
-uv run python -m pytest -q   # full suite (~377 tests, mocked HTTP — no live Siebel)
+uv run python -m pytest -q   # full suite (~520 tests, mocked HTTP — no live Siebel)
 uv run ruff check src tests
 uv run mypy src              # src only; tests carry pre-existing annotation debt
 ```

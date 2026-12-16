@@ -456,7 +456,8 @@ no restart of the registry's import graph (the spec is hot-reloaded):
    options, and an `input_schema`. **Set `enabled` explicitly on every entry**
    — it is mandatory (no default): `true` to expose the tool, `false` to hide
    it; the bundled spec disables its 8 write/delete/external tools with
-   `enabled: false` and sets `enabled: true` on the rest.
+   `enabled: false` (plus the opt-in read tool `get_employee_responsibilities`)
+   and sets `enabled: true` on the rest.
 2. Save the file. The next `tools/list` serves the new tool (see
    [Hot-reload](#hot-reload)).
 
