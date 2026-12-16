@@ -196,7 +196,7 @@ async def test_unknown_business_object_is_an_error(name: str, tmp_path: Path) ->
     result = await reg.call(name, _minimal_args(SPEC[name]), session)
     text = result["content"][0]["text"]
     assert result.get("isError") is True, f"{name}: {text}"
-    assert "list_business_objects" in text
+    assert "available Business Objects" in text
 
 
 def _model_facing_strings(node: Any) -> list[str]:

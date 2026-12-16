@@ -31,7 +31,7 @@ from mcp_siebel.tools import SessionContext, ToolRegistry
 
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
 _BO_NOT_FOUND = (
-    'Business Object "{bo}" not found or not REST-enabled. Use list_business_objects to see available options.'
+    'Business Object "{bo}" not found or not REST-enabled. List the available Business Objects to see the options.'
 )
 
 

@@ -278,7 +278,7 @@
       "requests": 1,
       "result": {
         "isError": true,
-        "text": "Business Object \"Service Request\" not found or not REST-enabled. Use list_business_objects to see available options."
+        "text": "Business Object \"Service Request\" not found or not REST-enabled. List the available Business Objects to see the options."
       }
     },
     {
@@ -294,7 +294,7 @@
       "requests": 2,
       "result": {
         "isError": true,
-        "text": "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
+        "text": "[INTERNAL - do not display verbatim] The searchspec, sort_spec or fields name a field this Business Component does not have. Check the names against the Business Component's field list and retry once."
       }
     }
   ]

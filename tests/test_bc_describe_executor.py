@@ -249,7 +249,7 @@ async def test_describe_bc_descriptor_bo_not_found_prose_is_error(tmp_path) -> N
     assert resp.get("isError") is True
     assert resp["content"][0]["text"] == (
         'Business Object "Nope" not found or not REST-enabled. '
-        "Use list_business_objects to see available options."
+        "List the available Business Objects to see the options."
     )
 
 
@@ -260,7 +260,7 @@ async def test_describe_bc_descriptor_bo_not_found_json_is_error(tmp_path) -> No
     assert resp.get("isError") is True  # json: _error
     assert resp["content"][0]["text"] == (
         'Business Object "Nope" not found or not REST-enabled. '
-        "Use list_business_objects to see available options."
+        "List the available Business Objects to see the options."
     )
 
 

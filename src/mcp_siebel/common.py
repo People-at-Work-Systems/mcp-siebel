@@ -52,7 +52,7 @@ def _business_object_not_found(name: Any) -> dict[str, Any]:
     # and the model went on to answer from a different Business Object.
     return _error(
         f'Business Object "{name}" not found or not REST-enabled. '
-        "Use list_business_objects to see available options."
+        "List the available Business Objects to see the options."
     )
 
 
@@ -66,6 +66,25 @@ def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
         )
         if exc.status_code == 401:
             return _error("The Siebel session has expired. Refresh the page or log in again.")
+        # Errors the model can act on get a specific (still masked) text; the
+        # generic one made it give up on a call it could have corrected.
+        body = exc.response_body or ""
+        if "SBL-EAI-50297" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] This Business Object is not enabled for REST access on "
+                "this installation. Tell the user this data is not available through this connection."
+            )
+        if "SBL-DAT-00501" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] Siebel rejected the searchspec as invalid. Check it against "
+                "the query syntax reference (there is no IN, NOT IN or !=) and retry once."
+            )
+        if "SBL-DAT-00416" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] The searchspec, sort_spec or fields name a field this "
+                "Business Component does not have. Check the names against the Business Component's field list "
+                "and retry once."
+            )
     else:
         log.error("Unexpected error in tool %s: %s", tool_name, exc, exc_info=True)
     # isError (not _text) so the agent loop knows the tool call failed and can
