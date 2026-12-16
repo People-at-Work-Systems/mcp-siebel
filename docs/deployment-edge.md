@@ -78,6 +78,13 @@ authorization itself, turn that off (`publish_resource_metadata: false`).
    mcp-siebel never runs a browser flow itself.
 5. Pairwise subjects: if configured, agree the stable mapping key with both
    the IdP and Siebel owners.
+6. Siebel scopes as **default** client scopes. MCP clients (ChatGPT among
+   them) request only the scopes in the server's `scopes_supported`, never
+   the Siebel ones. The Siebel scopes (`data`, `service`, `workspace`, one per
+   first path segment the tools call) must therefore be default client
+   scopes on the client the user signs in with, next to the mapper that
+   puts the Siebel login in the token. Otherwise Siebel rejects the
+   forwarded token.
 
 ## Siebel checklist
 
@@ -95,6 +102,10 @@ authorization itself, turn that off (`publish_resource_metadata: false`).
   audience-checking gateway in front.
 - In `prod`, no network-reachable Application Interface may accept the SSO
   header without a token (test N1).
+- Set `EnableAnonAccess=false` on the Application Interface REST profile
+  mcp-siebel uses. With `true`, a request that arrives without a token runs
+  as the anonymous user (e.g. GUESTCST) instead of failing. mcp-siebel always
+  sends a token, but a misrouted or stripped header should fail closed.
 
 ## Local sandbox
 
