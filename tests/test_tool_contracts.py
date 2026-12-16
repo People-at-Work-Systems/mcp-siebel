@@ -197,3 +197,30 @@ async def test_unknown_business_object_is_an_error(name: str, tmp_path: Path) ->
     text = result["content"][0]["text"]
     assert result.get("isError") is True, f"{name}: {text}"
     assert "list_business_objects" in text
+
+
+def _model_facing_strings(node: Any) -> list[str]:
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, list):
+        return [s for item in node for s in _model_facing_strings(item)]
+    if isinstance(node, dict):
+        return [
+            s
+            for key, value in node.items()
+            if key in ("description", "text") or isinstance(value, (dict, list))
+            for s in _model_facing_strings(value)
+        ]
+    return []
+
+
+def test_query_examples_use_placeholders() -> None:
+    """A concrete field in an example ([Status] = 'Open') reads as a hint to the
+    model, which then filters on it. Examples use [FIELD_NAME] = "VALUE"."""
+    spec = json.loads(
+        (Path(__file__).parent.parent / "src" / "mcp_siebel" / "specs" / "tool_specs.json").read_text(encoding="utf-8")
+    )
+    offenders = [
+        s for s in _model_facing_strings(spec) if re.search(r"\[[A-Z][a-z][A-Za-z ]*\]|\b[A-Z][a-z]+:(?:asc|desc)\b", s)
+    ]
+    assert offenders == []

@@ -723,7 +723,8 @@ _SORT_SUFFIX = re.compile(
 def _normalise_sort_spec(sort_spec: str) -> str:
     parts = []
     for part in sort_spec.split(","):
-        part = part.strip()
+        # "[Field]:desc" is accepted and ignored too: field names are bare here.
+        part = part.strip().replace("[", "").replace("]", "")
         match = _SORT_SUFFIX.match(part)
         if match:
             keyword = match.group("paren") or match.group("space") or match.group("colon")

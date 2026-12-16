@@ -18,6 +18,8 @@ from mcp_siebel.siebel_client import _normalise_sort_spec, _query_params
         ("Created (descending)", "Created:desc"),
         ("Created:DESCENDING", "Created:desc"),
         ("Account Status DESC, Name", "Account Status:desc,Name"),
+        ("[Created]:desc", "Created:desc"),
+        ("[Created] DESC", "Created:desc"),
         # Already in Siebel's form: unchanged.
         ("Created:desc", "Created:desc"),
         ("Created:DESC", "Created:DESC"),

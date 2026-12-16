@@ -14,11 +14,11 @@
       "type": "string"
     },
     "data": {
-      "description": "JSON object of field names to values, e.g. {\"Name\": \"Acme\"}. Use only field names returned by describe_business_object for this Business Component.",
+      "description": "JSON object of field names to values, e.g. {\"FIELD_NAME\": \"VALUE\"}. Keys are plain field names exactly as describe_business_object returns them for this Business Component: never put brackets, backticks or extra quotes around a key (such a key matches no field, and the write stores nothing).",
       "type": "object"
     },
     "fields": {
-      "description": "List of Siebel field names to return, e.g. [\"Name\", \"Status\"], or a comma-separated string \"Name,Status\". Use only names returned by describe_business_object for this Business Component; never invent names from general Siebel knowledge. Omit to get the default field set. Never pass placeholders such as '<?>'. If the result contains only Id values, at least one name was invalid: call describe_business_object and retry with valid names.",
+      "description": "List of field names to return, e.g. [\"FIELD_NAME_1\", \"FIELD_NAME_2\"], or a comma-separated string \"FIELD_NAME_1,FIELD_NAME_2\". Bare names, without brackets. Use only names returned by describe_business_object for this Business Component; never invent names from general Siebel knowledge. Omit to get the default field set. Never pass placeholders such as FIELD_NAME or '<?>': the examples show the shape, the names come from describe_business_object. If the result contains only Id values, at least one name was invalid: call describe_business_object and retry with valid names.",
       "items": {
         "type": "string"
       },
@@ -47,11 +47,11 @@
       "type": "string"
     },
     "searchspec": {
-      "description": "Optional Siebel search expression, e.g. \"[Name] LIKE 'A*'\" or \"[Id] = '1-5GZE'\". Put values in single quotes and double any single quote inside a value ('O''Brien'). Call get_query_syntax before building your first searchspec. Omit to return all rows (paged).",
+      "description": "Optional Siebel search expression, e.g. [FIELD_NAME] = \"VALUE\" or [FIELD_NAME] ~LIKE \"*VALUE*\". Field names come from describe_business_object or describe_repository, picklist values from get_list_of_values. Call get_query_syntax before building your first searchspec. Omit to return all rows (paged).",
       "type": "string"
     },
     "sort_spec": {
-      "description": "Optional sort: 'Field:asc' or 'Field:desc', several separated by commas, e.g. 'Created:desc' or 'Status:asc,Name:asc'. A bare field name sorts ascending.",
+      "description": "Optional sort: FIELD_NAME:asc or FIELD_NAME:desc, several separated by commas. The field name is bare, without brackets. A bare field name sorts ascending.",
       "type": "string"
     }
   },
@@ -411,7 +411,7 @@
               "type": "string"
             },
             "maxItems": 50,
-            "description": "Optional: only these fields (exact repository field names, e.g. ['Account Status']). Pass them whenever you know which fields you need: a full Business Component can have several hundred fields."
+            "description": "Optional: only these fields (exact repository field names, e.g. [\"FIELD_NAME\"]). Pass them whenever you know which fields you need: a full Business Component can have several hundred fields."
           }
         },
         "required": [
@@ -441,7 +441,7 @@
               "type": "string"
             },
             "maxItems": 50,
-            "description": "Optional: only these fields (exact repository field names, e.g. ['Account Status']). Pass them whenever you know which fields you need: a full Business Component can have several hundred fields."
+            "description": "Optional: only these fields (exact repository field names, e.g. [\"FIELD_NAME\"]). Pass them whenever you know which fields you need: a full Business Component can have several hundred fields."
           }
         },
         "required": [
@@ -514,7 +514,7 @@
       }
     },
     "get_list_of_values": {
-      "description": "Fetch the allowed values of Siebel picklists by LOV type code, e.g. 'ACCOUNT_STATUS'. Find a field's LOV type with describe_repository. Use this before filtering on or writing a picklist field, so that you use a valid value.",
+      "description": "Fetch the allowed values of Siebel picklists by LOV type code. Find a field's LOV type with describe_repository. Use this before filtering on or writing a picklist field, and use a returned value exactly: the word the user said is often not the stored value.",
       "kind": "python",
       "enabled": true,
       "annotations": {
@@ -525,7 +525,7 @@
       "input_schema": {
         "properties": {
           "lov_types": {
-            "description": "Siebel LOV type codes, e.g. [\"ACCOUNT_STATUS\"].",
+            "description": "LOV type codes as describe_repository returns them for a field, e.g. [\"LOV_TYPE\"].",
             "items": {
               "type": "string"
             },
@@ -544,17 +544,20 @@
       "kind": "static_text",
       "enabled": true,
       "text": [
-        "Field names go in square brackets: [Status] = 'Open'.",
-        "Put string and date values in single quotes; double a single quote inside a value: [Name] = 'O''Brien'.",
-        "Comparison operators: =, <>, <, <=, >, >=. Never use !=.",
-        "Wildcards with LIKE: * matches any characters, ? matches one character: [Name] LIKE 'Acme*'.",
-        "Case-insensitive matching: [Name] ~LIKE 'acme*'.",
-        "Empty values: [Field] IS NULL, [Field] IS NOT NULL.",
-        "Combine conditions with AND / OR / NOT and use parentheses: ([Status] = 'Open' OR [Status] = 'Pending') AND [Priority] = 'High'.",
-        "There is no IN or NOT IN in Siebel REST searchspecs (rejected as invalid): write ([Status] = 'A' OR [Status] = 'B'), or [Status] <> 'A' AND [Status] <> 'B'.",
-        "Dates use MM/DD/YYYY: [Created] >= '01/01/2026'. Resolve relative dates with calculate_date first; Today() and arithmetic such as Today()-30 also work.",
+        "Siebel search expressions are not SQL. Write [FIELD_NAME] in brackets in a searchspec only; in fields and sort_spec the name is bare. Field names come from describe_business_object or describe_repository; never guess one. FIELD_NAME and VALUE in these examples are placeholders: replace them with real names and values, never send them.",
+        "Text values go in double quotes: [FIELD_NAME] = \"VALUE\". Numbers go without quotes: [FIELD_NAME] > NUMBER.",
+        "Operators: =, <>, <, <=, >, >=, LIKE, ~LIKE, SOUNDSLIKE, IS NULL, IS NOT NULL, AND, OR, NOT, with parentheses for grouping. There is no IN, NOT IN or != in Siebel REST: for a set write ([FIELD_NAME] = \"VALUE_1\" OR [FIELD_NAME] = \"VALUE_2\").",
+        "Wildcards are * (any characters) and ? (one character), never %. Only LIKE and ~LIKE expand them; = does not. Typed text, case-insensitive: [FIELD_NAME] ~LIKE \"*VALUE*\".",
+        "A name search that found nothing: retry once with ~LIKE and * around and between the words: [FIELD_NAME] ~LIKE \"*WORD_1*WORD_2*\". A person's name: [FIELD_NAME] SOUNDSLIKE \"VALUE\".",
+        "Negation leaves out records where the field is empty. When those count, write ([FIELD_NAME] <> \"VALUE\" OR [FIELD_NAME] IS NULL).",
+        "Dates are \"MM/DD/YYYY\" with two-digit month and day: [FIELD_NAME] >= \"MM/DD/YYYY\". Resolve relative dates with calculate_date first; Today() and Today()-N also work. A recurring date such as a birthday: ToChar([FIELD_NAME], \"MM/DD\") = \"MM/DD\", without the year.",
+        "Picklist fields: filter on the exact value get_list_of_values returns for the field's LOV type, never on the word the user used. A wrong value is accepted and matches nothing.",
+        "A place name can belong to more than one field (city, state, country). Check which field lists the value before filtering: a free-text field filtered on the wrong value matches nothing and looks like an empty answer.",
+        "Multi-value fields: EXISTS([FIELD_NAME] = \"VALUE\").",
         "Fields listed only by describe_repository may be used in a searchspec or sort_spec, but not in 'fields'.",
-        "Sorting (sort_spec, not searchspec): 'Created:desc' for newest first, 'Name:asc' or just 'Name' for ascending, several separated by commas."
+        "Sorting goes in sort_spec, not searchspec: FIELD_NAME:desc or FIELD_NAME:asc, several separated by commas. Siebel accepts and ignores [FIELD_NAME]:desc, FIELD_NAME DESC and FIELD_NAME (DESC). A calculated field never sorts.",
+        "Records of one named parent come from query_child_records with the parent's Id, never from filtering the child Business Component by the parent's name: that applies the child's visibility and can return fewer records without saying so.",
+        "An empty result does not prove there are no records: the field or the value may be wrong. Say what you filtered on."
       ],
       "input_schema": {
         "properties": {
@@ -885,20 +888,22 @@
       "kind": "static_text",
       "enabled": true,
       "text": [
-        "Fetch every CRM fact with a tool call in the current turn; never answer from earlier results or from memory.",
-        "Field names differ between Siebel installations. Before querying, creating or updating a Business Component, call describe_business_object and use only the field names it returns in 'fields' and 'data'.",
-        "Fields that exist only in describe_repository may be used in searchspec/sort_spec but not in 'fields'. If you filter or sort by such a field, tell the user it cannot be shown.",
-        "Call get_query_syntax before building your first searchspec.",
-        "Before filtering on a picklist field such as Status or Type, get its allowed values (describe_repository for the LOV type, then get_list_of_values). Never guess values such as 'Open'.",
-        "If no Business Object in list_business_objects matches what the user asks for (for example service requests), say that this data is not available through this connection. Do not substitute another Business Object or guess a Type value to stand in for it.",
+        "Use only the tools you hold, and never invent a Business Object, field or value name. If no tool does what is asked, say so plainly; do not offer it.",
+        "Fetch every CRM fact with a tool call in the current turn. A figure or name not returned by a tool in this turn is one you do not have: not from memory, not from earlier turns. Say what is missing instead of filling it.",
+        "If you do not know the exact Business Object, call list_business_objects. If what the user asks for is not there, say that this data is not available through this connection. Never substitute another Business Object, or a type value on another one, for it.",
+        "Field names differ between Siebel installations. Before using a field name, call describe_business_object and use only the names it returns in 'fields' and 'data'. Fields that exist only in describe_repository may be used in searchspec/sort_spec but not in 'fields'; if you filter or sort by one, tell the user it cannot be shown.",
         "If a query returns only Id values, some requested field names were invalid: call describe_business_object and retry with valid names.",
-        "An empty result can also mean the current user has no visibility on those records. Say that no records were found; do not claim that none exist.",
-        "Use count_records for counts and aggregate_data for sums, averages, minimums and maximums. Never compute or estimate numbers yourself, and never reuse a number from an earlier turn.",
-        "If a list was returned with a page limit, report how many rows were shown versus the total count.",
-        "Use calculate_date to resolve relative dates before using them in a searchspec or in create/update data.",
-        "Present a single record as a readable list of business fields and several records as a Markdown table.",
+        "Before filtering on a picklist field, find its LOV type with describe_repository and its values with get_list_of_values, and filter on a listed value exactly. Never guess a value.",
+        "Call get_query_syntax before building your first searchspec.",
+        "Use count_records for every 'how many'. Never count the rows of a listing yourself, even a few. For 'how many per X', call count_records once per value of X, plus once with [FIELD_NAME] IS NULL for records without a value.",
+        "Use aggregate_data for sums, averages, minimums and maximums. Never add, average or estimate yourself, and never reuse a number from an earlier turn. Quote figures as returned.",
+        "Records of one parent come from query_child_records with the parent's Id: find the parent first. Never filter the child Business Component by the parent's name.",
+        "If more records match than were returned, say how many were shown out of the total.",
+        "An empty result can mean the user has no visibility on those records, or that the filter used the wrong field or value. Say what you filtered on and that no records were found; do not claim that none exist. Retry at most once: resolve a picklist value with get_list_of_values, or loosen a typed name with ~LIKE.",
+        "Use calculate_date to resolve relative dates before using them in a searchspec or in create/update data. 'Next N days' starts today and ends N days later.",
+        "Present a single record as a readable list of business fields and three or more as a Markdown table. Never relabel one field as another.",
         "Never show Id values or '* Id' fields, HTTP status codes or Siebel error codes (SBL-...) to the user. Keep Id values for follow-up tool calls.",
-        "On errors, tell the user the data could not be retrieved right now; if only part of a request failed, show what succeeded.",
+        "On errors, tell the user the data could not be retrieved right now; if only part of a request failed, show what succeeded and say which part is missing.",
         "Write tools (create, update, delete, upload) change production data: confirm the exact values with the user before calling them, and only delete when the user explicitly asked for it."
       ],
       "input_schema": {
