@@ -28,5 +28,6 @@
   "auth_config_path": "",
   "http_host": "0.0.0.0",
   "http_port": 8201,
+  "health_detail": "private",
   "web_search_timeout_ms": 20000
 }

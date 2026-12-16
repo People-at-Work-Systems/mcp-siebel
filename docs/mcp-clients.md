@@ -18,9 +18,11 @@ pip install "git+https://github.com/People-at-Work-Systems/mcp-siebel.git#egg=mc
 
 The stdio server is the default and needs no extra deps. The HTTP/SSE server
 (`mcp-siebel-http`) listens on `0.0.0.0:8201` with the MCP SSE stream at
-`GET /sse` (override the port in `_http_entry.py` or your process manager).
+`GET /sse`. Set `http_host`/`http_port` in the server config file
+(`--config`, see [configuration.md](configuration.md)), as
+`SIEBEL_HTTP_HOST`/`SIEBEL_HTTP_PORT`, or with `--host`/`--port`.
 
-> **Read-only by default.** The bundled spec sets `enabled: false` on the 7
+> **Read-only by default.** The bundled spec sets `enabled: false` on the
 > write/delete/external tools. To turn one on, flip `enabled: true` on its entry
 > in an override spec pointed at by `SIEBEL_TOOLS_SPEC_PATH` — no env-var gate.
 > See [tool-specs.md](tool-specs.md#per-tool-enabled-flag).
@@ -256,8 +258,9 @@ steps, which change between releases.)
 - **VS Code:** reload the window; the server appears under Copilot Chat's tool
   list.
 - **Verify the tool set** from the server itself: `list_tools` (stdio) or
-  `GET http://localhost:8201/tools` (HTTP). With the bundled spec you should see
-  19 tools (the 7 write/delete/external tools are `enabled: false`).
+  `GET http://localhost:8201/tools` (HTTP). With the bundled spec you see only
+  the read tools; the write/delete/external tools are `enabled: false`, and
+  every listed tool carries `annotations.readOnlyHint: true`.
 - **Spec edits hot-reload** with no restart while the server is running
   (`SIEBEL_TOOLS_SPEC_WATCH=true`, default) — see
   [Hot-reload](tool-specs.md#hot-reload). A handler-module code change still

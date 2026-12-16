@@ -468,8 +468,28 @@ def _request_identity(request: Request) -> CallerIdentity | None:
 # ---------------------------------------------------------------------------
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _health_detail_allowed(request: Request) -> bool:
+    """Whether /health may show its detail (auth mode, environment, sessions,
+    spec path). /health needs no token, and behind a public edge the detail
+    tells anyone how the server is set up. ``health_detail=private`` (the
+    default) shows it only to a loopback caller or one presenting the
+    MCP_API_TOKEN; ``public`` restores the 0.2.3 behaviour."""
+    if settings.health_detail == "public":
+        return True
+    if request.client is not None and request.client.host in _LOOPBACK_HOSTS:
+        return True
+    token = settings.api_token
+    return bool(token) and request.headers.get("authorization") == f"Bearer {token}"
+
+
 @app.get("/health")
-async def health() -> dict[str, Any]:
+# async def health() -> dict[str, Any]:
+async def health(request: Request) -> dict[str, Any]:
+    if not _health_detail_allowed(request):
+        return {"status": "ok"}
     return {
         "status": "ok",
         "mode": settings.mcp_mode,

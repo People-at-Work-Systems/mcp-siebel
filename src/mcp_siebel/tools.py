@@ -118,7 +118,7 @@ class ToolSpec:
     handler: ToolHandler
     # The single on/off switch for a tool. ``False`` hides it from
     # ``list_tools()`` and refuses it in ``call()``. The bundled spec sets
-    # ``enabled: false`` on its 7 write/delete/external tools so the server is
+    # ``enabled: false`` on its write/delete/external tools so the server is
     # read-only by default; a deployer flips ``enabled: true`` on an entry in
     # an override spec (``SIEBEL_TOOLS_SPEC_PATH``) to turn a tool on — no env
     # var. Authored in the spec, not hard-coded here.

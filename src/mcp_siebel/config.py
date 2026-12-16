@@ -190,6 +190,12 @@ class AppSettings(BaseSettings):
     http_host: str = Field(default="0.0.0.0", alias="SIEBEL_HTTP_HOST")
     http_port: int = Field(default=8201, ge=1, le=65535, alias="SIEBEL_HTTP_PORT")
 
+    # -- Health endpoint --------------------------------------------------------
+    # private: GET /health shows its detail (auth mode, environment, sessions,
+    # spec path) only to loopback callers or holders of MCP_API_TOKEN; everyone
+    # else gets {"status": "ok"}. public: detail for everyone (0.2.3 behaviour).
+    health_detail: str = Field(default="private", pattern="^(private|public)$")
+
     # -- External services ----------------------------------------------------
     # HTTP timeout for web_search (Brave Search API), separate from Siebel's.
     web_search_timeout_ms: int = Field(default=20_000, ge=1_000)
