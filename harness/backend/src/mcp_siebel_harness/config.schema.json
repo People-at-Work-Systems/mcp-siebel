@@ -1,0 +1,298 @@
+{
+  "$defs": {
+    "AuditConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "retention_days": {
+          "default": 90,
+          "minimum": 1,
+          "title": "Retention Days",
+          "type": "integer"
+        }
+      },
+      "title": "AuditConfig",
+      "type": "object"
+    },
+    "GuardrailsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "system_prompt_path": {
+          "default": "",
+          "title": "System Prompt Path",
+          "type": "string"
+        },
+        "roles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RolePolicy"
+          },
+          "title": "Roles",
+          "type": "object"
+        },
+        "topic_filter": {
+          "$ref": "#/$defs/TopicFilterConfig"
+        },
+        "limits": {
+          "$ref": "#/$defs/LimitsConfig"
+        }
+      },
+      "title": "GuardrailsConfig",
+      "type": "object"
+    },
+    "LimitsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_tool_rounds": {
+          "default": 15,
+          "minimum": 1,
+          "title": "Max Tool Rounds",
+          "type": "integer"
+        },
+        "requests_per_minute_per_user": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Requests Per Minute Per User",
+          "type": "integer"
+        },
+        "max_message_chars": {
+          "default": 8000,
+          "minimum": 1,
+          "title": "Max Message Chars",
+          "type": "integer"
+        },
+        "max_tool_result_chars": {
+          "default": 20000,
+          "minimum": 1,
+          "title": "Max Tool Result Chars",
+          "type": "integer"
+        }
+      },
+      "title": "LimitsConfig",
+      "type": "object"
+    },
+    "LlmConfig": {
+      "additionalProperties": false,
+      "description": "The LLM provider (OpenAI-compatible /chat/completions or the Anthropic\nMessages API), selectable by configuration.",
+      "properties": {
+        "provider": {
+          "default": "openai_compat",
+          "enum": [
+            "openai_compat",
+            "anthropic"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "base_url": {
+          "default": "",
+          "title": "Base Url",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "title": "Model",
+          "type": "string"
+        },
+        "api_key_env": {
+          "default": "HARNESS_LLM_API_KEY",
+          "title": "Api Key Env",
+          "type": "string"
+        },
+        "max_tokens": {
+          "default": 4096,
+          "minimum": 1,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "temperature": {
+          "default": 0.2,
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "title": "Temperature",
+          "type": "number"
+        }
+      },
+      "title": "LlmConfig",
+      "type": "object"
+    },
+    "McpConfig": {
+      "additionalProperties": false,
+      "description": "The mcp-siebel endpoint the harness calls over Streamable HTTP.",
+      "properties": {
+        "url": {
+          "default": "https://mcp.localhost/mcp",
+          "title": "Url",
+          "type": "string"
+        },
+        "ca_bundle": {
+          "default": "",
+          "title": "Ca Bundle",
+          "type": "string"
+        }
+      },
+      "title": "McpConfig",
+      "type": "object"
+    },
+    "OidcConfig": {
+      "additionalProperties": false,
+      "description": "The OIDC provider the harness signs people in with (BFF: a confidential\nclient; tokens stay server-side).",
+      "properties": {
+        "issuer": {
+          "default": "",
+          "title": "Issuer",
+          "type": "string"
+        },
+        "client_id": {
+          "default": "",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_secret_env": {
+          "default": "HARNESS_OAUTH_CLIENT_SECRET",
+          "title": "Client Secret Env",
+          "type": "string"
+        },
+        "scopes": {
+          "default": [
+            "openid",
+            "profile",
+            "mcp:siebel"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "role_claim": {
+          "default": "realm_access.roles",
+          "title": "Role Claim",
+          "type": "string"
+        }
+      },
+      "title": "OidcConfig",
+      "type": "object"
+    },
+    "RolePolicy": {
+      "additionalProperties": false,
+      "description": "Which tools a role may use: annotations (``read_only``, ``write``,\n``destructive``) and/or explicit tool names. ``deny`` wins over ``allow``.",
+      "properties": {
+        "allow": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow",
+          "type": "array"
+        },
+        "deny": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Deny",
+          "type": "array"
+        }
+      },
+      "title": "RolePolicy",
+      "type": "object"
+    },
+    "StorageConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "sqlite_path": {
+          "default": "harness.db",
+          "title": "Sqlite Path",
+          "type": "string"
+        },
+        "encryption_key_env": {
+          "default": "HARNESS_ENCRYPTION_KEY",
+          "title": "Encryption Key Env",
+          "type": "string"
+        }
+      },
+      "title": "StorageConfig",
+      "type": "object"
+    },
+    "TopicFilterConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "rules",
+          "enum": [
+            "rules",
+            "rules+llm",
+            "off"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "rules_path": {
+          "default": "",
+          "title": "Rules Path",
+          "type": "string"
+        },
+        "classifier_model": {
+          "default": "",
+          "title": "Classifier Model",
+          "type": "string"
+        }
+      },
+      "title": "TopicFilterConfig",
+      "type": "object"
+    },
+    "UiConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "default_language": {
+          "default": "en",
+          "enum": [
+            "en",
+            "de"
+          ],
+          "title": "Default Language",
+          "type": "string"
+        }
+      },
+      "title": "UiConfig",
+      "type": "object"
+    }
+  },
+  "description": "The harness configuration file (HARNESS_CONFIG). Every field is a section with the same names as the JSON. Secrets never live in this file: oidc.client_secret_env, llm.api_key_env and storage.encryption_key_env name environment variables. Environment overrides use the HARNESS_ prefix with __ between section and key (HARNESS_LLM__MODEL). Keys starting with _ or $ are comments. Read once at startup, never hot-reloaded.",
+  "properties": {
+    "public_base_url": {
+      "default": "",
+      "title": "Public Base Url",
+      "type": "string"
+    },
+    "oidc": {
+      "$ref": "#/$defs/OidcConfig"
+    },
+    "mcp": {
+      "$ref": "#/$defs/McpConfig"
+    },
+    "llm": {
+      "$ref": "#/$defs/LlmConfig"
+    },
+    "guardrails": {
+      "$ref": "#/$defs/GuardrailsConfig"
+    },
+    "audit": {
+      "$ref": "#/$defs/AuditConfig"
+    },
+    "storage": {
+      "$ref": "#/$defs/StorageConfig"
+    },
+    "ui": {
+      "$ref": "#/$defs/UiConfig"
+    }
+  },
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp-siebel.dev/schemas/harness.config.schema.json",
+  "title": "mcp-siebel harness configuration",
+  "patternProperties": {
+    "^[_$]": {
+      "description": "Comment key \u2014 ignored by the loader."
+    }
+  }
+}
