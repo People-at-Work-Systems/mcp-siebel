@@ -466,7 +466,7 @@ _REST_GUARD: Any = Depends(require_verified_token) if _IS_OAUTH2 else Depends(re
 
 def _request_identity(request: Request) -> CallerIdentity | None:
     """The identity the oauth2 guard resolved for this request (None in
-    sso_header mode — the 0.2.2 flow has no request-level identity)."""
+    sso_header mode — the shared dev session has no request-level identity)."""
     return getattr(request.state, "identity", None) if _IS_OAUTH2 else None
 
 

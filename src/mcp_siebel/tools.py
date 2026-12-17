@@ -68,8 +68,8 @@ class SessionContext:
     # Who this session acts for. In ``oauth2`` mode the transport binds it
     # from the verified access token before any tool runs, and a lookup with a
     # different principal is treated as an unknown session. In ``sso_header``
-    # mode it carries the trusted-header identity from the session tool's
-    # username argument (the 0.2.2 flow).
+    # mode it carries the development user's identity, bound by
+    # ``sessions.bind_dev_session``.
     identity: CallerIdentity | None = None
     # Set after the first *successful* Siebel request of this session. A valid
     # identity without the right for a given tool is not an auth failure; an

@@ -1,15 +1,13 @@
 """Inbound identity — resolving who calls this server.
 
 One narrow ``IdentityResolver`` interface resolves the caller of each request
-to a ``CallerIdentity`` or rejects it (``IdentityRejectedError``). Built-in resolvers:
+to a ``CallerIdentity`` or rejects it (``IdentityRejectedError``). Built-in resolver:
 
 * ``JwtResolver`` (mode ``oauth2``) — maps the access token the authentication
   middleware already verified (scope ``["user"]``) to a ``CallerIdentity``.
   In ``oauth2`` mode every protected path runs token verification before any
   resolver, so a host-supplied resolver (``identity.resolver``) can only remap
   claims — it can never bypass verification.
-* ``ToolArgumentResolver`` (mode ``sso_header``) — the 0.2.2 flow: the username
-  argument of the session tool, resolved at session creation, not per request.
 
 A ``trusted_header`` identity is exactly that: a username this deployment chose
 to trust. It is labelled as such wherever it surfaces (e.g. the responsibility
@@ -17,8 +15,10 @@ lookup marks it ``identity_kind: "trusted_header"``) and is never treated as a
 verified human identity.
 
 This module is framework-level and imports nothing beyond stdlib + the starlette
-types used in the Protocol signature (imported by ``http_server.py`` only, never
-by the stdio entry point).
+types used in the Protocol signature. It is imported directly by
+``http_server.py`` and lazily by ``sessions.py`` (``bind_dev_session`` imports
+``CallerIdentity`` at the first tool call; starlette arrives with the ``mcp``
+core dependency either way).
 """
 
 from __future__ import annotations
@@ -109,17 +109,6 @@ class JwtResolver:
             client_id=str(getattr(access, "client_id", "") or "") or None,
             login_hint=str(login_hint) if login_hint else None,
         )
-
-
-class ToolArgumentResolver:
-    """The 0.2.2 flow (sso_header mode): the username argument of the session
-    tool, resolved at session creation rather than per request."""
-
-    def resolve_arguments(self, args: dict[str, Any]) -> CallerIdentity:
-        username = str(args.get("username") or "").strip()
-        if not username:
-            raise IdentityRejectedError("username is required.")
-        return CallerIdentity(kind="trusted_header", login_hint=username)
 
 
 def _load_host_resolver(reference: str) -> IdentityResolver:
