@@ -300,13 +300,13 @@ def test_spec_reload_failure_keeps_last_valid(tmp_path) -> None:
 
 def test_spec_subset_is_accepted_not_mirrored(tmp_path) -> None:
     """There is no handler map to mirror any more: a spec with a subset of the
-    bundled tools (including the session tool) simply serves that subset."""
+    bundled tools simply serves that subset."""
     tools = {
         "query_data": _bundled_tools()["query_data"],
-        "authenticate": _bundled_tools()["authenticate"],
+        "calculate_date": _bundled_tools()["calculate_date"],
     }
     reg = _registry_with_spec(tmp_path, tools)
-    assert set(reg._tools) == {"query_data", "authenticate"}
+    assert set(reg._tools) == {"query_data", "calculate_date"}
     assert reg._tools["query_data"].description == _bundled_tools()["query_data"]["description"]
 
 
@@ -373,39 +373,34 @@ def test_spec_duplicate_tool_name_rejected(tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Session tool — exactly one entry marks establishes_session; it must be
-# enabled. (Zero/two -> load error.)
+# establishes_session is gone — a spec carrying it is a load error (the
+# replacement tests live in test_implicit_sessions.py)
 # ---------------------------------------------------------------------------
 
 
-def test_spec_zero_session_tools_rejected(tmp_path) -> None:
-    """A spec with no establishes_session tool is rejected — exactly one is
-    required so the transports have a session-establishment tool to call."""
-    with pytest.raises(_SpecError, match="exactly one tool must mark establishes_session"):
-        _registry_with_spec(tmp_path, {"query_data": _bundled_tools()["query_data"]})
 
-
-def test_spec_two_session_tools_rejected(tmp_path) -> None:
+def test_spec_establishes_session_rejected(tmp_path) -> None:
+    """``establishes_session`` was removed in 0.2.3: the loader rejects a spec
+    that still carries it, with a message saying sessions come from the
+    transport now."""
     spec = _full_valid_spec()
     spec["query_data"] = {**spec["query_data"], "establishes_session": True}
-    with pytest.raises(_SpecError, match="found 2"):
+    with pytest.raises(_SpecError, match="removed in 0.2.3") as excinfo:
         _registry_with_spec(tmp_path, spec)
+    assert "transport" in str(excinfo.value)
 
 
-def test_spec_session_tool_must_be_enabled(tmp_path) -> None:
-    """The session tool must be enabled — disabling it would brick the server
-    (no way to establish a session), so the loader rejects it at load time."""
+def test_spec_credential_property_rejected(tmp_path) -> None:
+    """A tool property named like a credential is a load error (bundled and
+    operator specs alike); the full list and $ref case are covered in
+    test_implicit_sessions.py."""
     spec = _full_valid_spec()
-    spec["authenticate"] = {**spec["authenticate"], "enabled": False}
-    with pytest.raises(_SpecError, match="must be enabled"):
+    spec["aggregate_data"] = {
+        **spec["aggregate_data"],
+        "input_schema": {"type": "object", "properties": {"password": {"type": "string"}}},
+    }
+    with pytest.raises(_SpecError, match="password"):
         _registry_with_spec(tmp_path, spec)
-
-
-def test_spec_session_tool_name_exposed(tmp_path) -> None:
-    """The registry exposes the session tool's name so transports need not
-    hard-code it."""
-    reg = _registry_with_spec(tmp_path, _full_valid_spec())
-    assert reg.session_tool_name == "authenticate"
 
 
 # ---------------------------------------------------------------------------

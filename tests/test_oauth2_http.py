@@ -250,106 +250,67 @@ async def test_health_reports_auth_mode_and_environment(oauth2) -> None:
 # --------------------------------------------------------------------------- #
 
 
-async def test_contract_session_and_followup_call(oauth2) -> None:
-    """POST /tools/{session_tool} with empty arguments + Bearer creates a
-    session bound to the principal; follow-up calls carry the same shape;
-    the Siebel request runs as the token's person."""
+async def test_contract_data_call_runs_as_the_token_person(oauth2) -> None:
+    """A data call with only ``arguments`` + Bearer runs under the caller's
+    exchanged personal token; no session is ever established or exchanged."""
     hs, upstream = oauth2.hs, oauth2.upstream
     token_a = _token(oauth2.key)
     headers = {"Authorization": f"Bearer {token_a}"}
     async with _client(hs) as client:
-        auth_response = await client.post(
-            f"/tools/{hs.registry.session_tool_name}",
-            json={"arguments": {}},
-            headers=headers,
-        )
-        assert auth_response.status_code == 200
-        result = auth_response.json()
-        session_id = result.get("session_id")
-        assert session_id
-        assert "content" in result
-        # The session tool result never contains credentials or a technical login.
-        assert "password" not in json.dumps(result).lower()
-
-        query_response = await client.post(
+        response = await client.post(
             "/tools/query_records_json",
-            json={
-                "session_id": session_id,
-                "arguments": {"business_object": "Account", "business_component": "Account"},
-            },
+            json={"arguments": {"business_object": "Account", "business_component": "Account"}},
             headers=headers,
         )
-        assert query_response.status_code == 200
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert "session_id" not in result
+        assert "password" not in json.dumps(result).lower()
         # The data call reached Siebel under the exchanged personal token.
         data_calls = [r for r in upstream.siebel_requests if r[1] == "/data/Account/Account"]
         assert data_calls and data_calls[-1][2] == "user-a-sub"
         assert upstream.exchange_subjects == ["user-a-sub"]
 
 
-async def test_contract_foreign_session_answers_like_unknown(oauth2) -> None:
-    """B with A's session id gets exactly the answer an unknown session gets —
-    no existence or identity disclosure."""
+async def test_contract_session_id_body_answers_400_for_every_caller(oauth2) -> None:
+    """A body still carrying a session id (the 0.2.2 shape) gets the same 400
+    for every caller — sessions are bound to the caller, never exchanged."""
     hs = oauth2.hs
     async with _client(hs) as client:
-        a_headers = {"Authorization": f"Bearer {_token(oauth2.key)}"}
-        b_headers = {"Authorization": f"Bearer {_token(oauth2.key, 'user-b-sub')}"}
-        session_id = (
-            await client.post(
-                f"/tools/{hs.registry.session_tool_name}", json={"arguments": {}}, headers=a_headers
-            )
-        ).json()["session_id"]
-        foreign = (
-            await client.post(
+        for token in (_token(oauth2.key), _token(oauth2.key, "user-b-sub")):
+            response = await client.post(
                 "/tools/query_records_json",
                 json={
-                    "session_id": session_id,
+                    "session_id": "whatever",
                     "arguments": {"business_object": "Account", "business_component": "Account"},
                 },
-                headers=b_headers,
+                headers={"Authorization": f"Bearer {token}"},
             )
-        ).json()
-        unknown = (
-            await client.post(
-                "/tools/query_records_json",
-                json={
-                    "session_id": "no-such-session",
-                    "arguments": {"business_object": "Account", "business_component": "Account"},
-                },
-                headers=b_headers,
-            )
-        ).json()
-        assert foreign == unknown
-        assert foreign.get("isError") is True
+            assert response.status_code == 400
+            assert "bound to the caller" in response.json()["detail"]
 
 
-async def test_contract_credentials_rejected_in_oauth2(oauth2) -> None:
+async def test_contract_credentials_and_session_routes_are_gone(oauth2) -> None:
     hs = oauth2.hs
     headers = {"Authorization": f"Bearer {_token(oauth2.key)}"}
     async with _client(hs) as client:
-        # /sessions with username/password → 422.
-        response = await client.post("/sessions", json={"username": "u", "password": "p"}, headers=headers)
-        assert response.status_code == 422
-        # The session tool with identity arguments → registry rejects unknown args.
+        # No /sessions route exists any more.
+        assert (await client.post("/sessions", json={}, headers=headers)).status_code == 404
+        assert (await client.get("/sessions/xyz", headers=headers)).status_code == 404
+        # Identity arguments to a real tool are unknown properties (the schema's
+        # additionalProperties: false), and the removed tool is simply unknown.
         response = await client.post(
-            f"/tools/{hs.registry.session_tool_name}",
+            "/tools/get_query_syntax",
             json={"arguments": {"username": "u", "password": "p"}},
             headers=headers,
         )
         body = response.json()
         assert body.get("isError") is True
         assert "Invalid arguments" in body["content"][0]["text"]
-
-
-async def test_session_state_endpoint_owner_only(oauth2) -> None:
-    hs = oauth2.hs
-    async with _client(hs) as client:
-        a_headers = {"Authorization": f"Bearer {_token(oauth2.key)}"}
-        b_headers = {"Authorization": f"Bearer {_token(oauth2.key, 'user-b-sub')}"}
-        session_id = (
-            await client.post("/sessions", json={}, headers=a_headers)
-        ).json()["session_id"]
-        assert (await client.get(f"/sessions/{session_id}", headers=a_headers)).status_code == 200
-        assert (await client.get(f"/sessions/{session_id}", headers=b_headers)).status_code == 404
+        response = await client.post("/tools/authenticate", json={"arguments": {}}, headers=headers)
+        body = response.json()
+        assert body.get("isError") is True
+        assert "Unknown tool" in body["content"][0]["text"]
 
 
 # --------------------------------------------------------------------------- #
@@ -365,32 +326,22 @@ async def test_parallel_users_keep_personal_visibility(oauth2) -> None:
     token_a, token_b = _token(oauth2.key), _token(oauth2.key, "user-b-sub")
     args = {"business_object": "Account", "business_component": "Account"}
 
-    async def call(client: httpx.AsyncClient, token: str, session_id: str) -> str:
+    async def call(client: httpx.AsyncClient, token: str) -> str:
         response = await client.post(
             "/tools/query_records_json",
-            json={"session_id": session_id, "arguments": args},
+            json={"arguments": args},
             headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 200, response.text
         return response.json()["content"][0]["text"]
 
     async with _client(hs) as client:
-        # Establish both sessions (empty-argument session tool).
-        session_ids: dict[str, str] = {}
-        for token, who in ((token_a, "a"), (token_b, "b")):
-            response = await client.post(
-                f"/tools/{hs.registry.session_tool_name}",
-                json={"arguments": {}},
-                headers={"Authorization": f"Bearer {token}"},
-            )
-            assert response.status_code == 200
-            session_ids[who] = response.json()["session_id"]
-
-        # Concurrent first calls, then alternating repeats with filled caches.
-        first = await asyncio.gather(call(client, token_a, session_ids["a"]), call(client, token_b, session_ids["b"]))
+        # Concurrent first calls, then alternating repeats with filled caches —
+        # the sessions are implicit (bound to each caller's principal).
+        first = await asyncio.gather(call(client, token_a), call(client, token_b))
         assert "Record-X" in first[0]
         assert "Record-X" not in first[1]
-        again = await asyncio.gather(call(client, token_b, session_ids["b"]), call(client, token_a, session_ids["a"]))
+        again = await asyncio.gather(call(client, token_b), call(client, token_a))
         assert "Record-X" not in again[0]
         assert "Record-X" in again[1]
 
@@ -446,9 +397,9 @@ async def test_streamable_full_path_with_sdk_client(oauth2) -> None:
                 tools = await session.list_tools()
                 names = {t.name for t in tools.tools}
                 assert "query_data" in names
-                # The session tool takes no arguments in oauth2 mode.
-                auth_tool = next(t for t in tools.tools if t.name == hs.registry.session_tool_name)
-                assert not auth_tool.input_schema.get("properties")
+                # No session tool and no session id on any schema.
+                assert "authenticate" not in names
+                assert all("session_id" not in t.input_schema.get("properties", {}) for t in tools.tools)
 
                 result = await session.call_tool(
                     "query_records_json", {"business_object": "Account", "business_component": "Account"}

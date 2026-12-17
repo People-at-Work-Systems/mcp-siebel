@@ -30,7 +30,7 @@ def _version_spec(path, n: int) -> None:
     )
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": probe},
+        {"calculate_date": _bundled_tools()["calculate_date"], "probe": probe},
         {"Probe": [str(n)]},
     )
 

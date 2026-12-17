@@ -521,4 +521,4 @@ async def test_bc_read_unauthenticated_returns_error(tmp_path) -> None:
     )
     resp = await reg.call("x", {"business_object": "Account", "id": "1"}, SessionContext(session_id="s1", username="t"))
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."

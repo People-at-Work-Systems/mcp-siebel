@@ -92,17 +92,6 @@ class ToolContext:
     # no ``preferred_fields`` section. Populated by ``ToolRegistry.call`` from
     # the registry's last-successful-load copy.
     preferred_fields: dict[str, list[str]] = field(default_factory=dict)
-    # Name of the spec's session-establishment tool, injected by
-    # ``ToolRegistry.call`` so the not-authenticated hint (and any other
-    # framework message) can name it without a hard-coded tool literal. Empty
-    # only when a context is built outside the registry (tests).
-    session_tool_name: str = ""
-    # The Siebel-side auth mode from the auth config (``sso_header`` or
-    # ``oauth2``). Handlers branch on it (the session tool takes a username in
-    # sso_header mode and reports status in oauth2 mode); the framework itself
-    # stays mode-agnostic otherwise. Default is the 0.2.2 behaviour so a
-    # registry built outside a transport keeps working.
-    auth_mode: str = "sso_header"
     # The called tool's ``options`` block (python kind), taken from the same
     # snapshot as the handler — a request never mixes a handler from one spec
     # version with options from another. A per-call shallow copy, so a mutating
@@ -123,12 +112,6 @@ class ToolSpec:
     # an override spec (``SIEBEL_TOOLS_SPEC_PATH``) to turn a tool on — no env
     # var. Authored in the spec, not hard-coded here.
     enabled: bool = True
-    # True for the single entry the spec marks ``establishes_session`` — the
-    # tool the transports call to create a session and whose session_id they
-    # inject into results/schemas. Exactly one such entry is required, and it
-    # must be enabled. Authored in the spec, not hard-coded here, so tools.py
-    # stays free of tool names.
-    establishes_session: bool = False
     # The optional ``options`` block of a python-kind entry: handler-specific
     # configuration, validated by the handler module's ``validate_options``
     # (if offered) at load time and hot-reloaded with the spec. Deep-copied at
@@ -165,7 +148,6 @@ class ToolSnapshot:
 
     tools: dict[str, ToolSpec]
     preferred_fields: dict[str, list[str]]
-    session_tool_name: str
     spec_version: int
     content_hash: str
     exposed_tools: list[dict[str, Any]]
@@ -219,6 +201,24 @@ class SessionStore:
         The dropped session (and anything holding only it — Siebel client,
         schema cache, session-scoped tokens) becomes garbage-collectable."""
         return self._sessions.pop(session_id or "", None)
+
+    def ensure(
+        self, key: str, init: Callable[[SessionContext], None] | None = None
+    ) -> SessionContext:
+        """Get-or-create the session stored under a fixed transport key — the
+        caller/transport identity (a process, an SSE connection, a principal),
+        never a client-visible session id. A freshly created session runs
+        ``init`` (binds the Siebel client / identity); an expired key creates a
+        new session for the same caller."""
+        self.sweep()  # reclaim expired sessions on every implicit create
+        session = self._sessions.get(key)
+        if session is not None and not self._expired(session):
+            return session
+        session = SessionContext(session_id=key)
+        self._sessions[key] = session
+        if init is not None:
+            init(session)
+        return session
 
     def sweep(self) -> int:
         """Delete every expired session; return how many were removed."""
@@ -297,8 +297,9 @@ def _valid_spec_entry(entry: Any) -> str | None:
     """Pre-deref structural check of the fields COMMON to every kind: an entry
     must carry a string description, a string ``kind``, an input_schema dict
     with a type and a properties map, and a boolean ``enabled`` (mandatory — no
-    silent fail-open default). ``establishes_session`` is optional but, if
-    present, must be a bool. Kind-specific fields (e.g. ``handler`` for python,
+    silent fail-open default). ``establishes_session`` was removed in 0.2.3
+    (sessions are created by the transport) and is rejected with a message that
+    says so. Kind-specific fields (e.g. ``handler`` for python,
     ``scope``/``result``/``render`` for bc_query) are validated per-kind.
 
     Returns ``None`` when the entry passes the common-field checks, otherwise a
@@ -321,8 +322,11 @@ def _valid_spec_entry(entry: Any) -> str | None:
         return "missing mandatory 'enabled' (boolean, no default)"
     if not isinstance(entry["enabled"], bool):
         return "'enabled' must be a boolean"
-    if "establishes_session" in entry and not isinstance(entry["establishes_session"], bool):
-        return "'establishes_session' must be a boolean"
+    if "establishes_session" in entry:
+        return (
+            "'establishes_session' was removed in 0.2.3 — sessions are created by the "
+            "transport for the resolved caller; remove the field"
+        )
     if "annotations" in entry:
         reason = _validate_annotations(entry["annotations"])
         if reason is not None:
@@ -418,14 +422,6 @@ def _assemble_python(entry: dict[str, Any], name: str) -> ToolHandler:
     return handler
 
 
-# Description of the session tool in oauth2 mode (see _load_valid_tools).
-_OAUTH2_SESSION_TOOL_DESCRIPTION = (
-    "Report which Siebel user this connection is signed in as. Sign-in is handled by the "
-    "client's OAuth login, so no call is needed before other tools. Call it only when the "
-    "user asks who they are signed in as."
-)
-
-
 _KINDS: dict[str, _KindSpec] = {
     "python": _KindSpec(
         name="python",
@@ -453,6 +449,23 @@ _KINDS[DELETE_KIND.name] = DELETE_KIND
 _KINDS[DESCRIBE_KIND.name] = DESCRIBE_KIND
 _KINDS[STATIC_TEXT_KIND.name] = STATIC_TEXT_KIND
 _KINDS[BC_READ_KIND.name] = BC_READ_KIND
+
+
+# No tool may take credentials or a session id as a caller-supplied argument
+# (case-insensitive, checked on the RESOLVED schema so a $ref can't hide it).
+# Signing in is the transport's job; a session belongs to its caller.
+_CREDENTIAL_PROPERTY_NAMES = frozenset(
+    {"username", "password", "passwd", "token", "access_token", "secret", "credential", "session_id"}
+)
+
+
+def _credential_property(schema: dict[str, Any]) -> str | None:
+    """The first property of the resolved schema whose name looks like a
+    credential or a session id (case-insensitive), or None."""
+    for prop in schema.get("properties", {}):
+        if str(prop).lower() in _CREDENTIAL_PROPERTY_NAMES:
+            return str(prop)
+    return None
 
 
 def _resolve_handler(handler_ref: Any) -> ToolHandler:
@@ -507,14 +520,8 @@ class ToolRegistry:
     touched-but-identical file and a failed reload both fire nothing.
     """
 
-    def __init__(self, settings: AppSettings, auth_mode: str = "sso_header") -> None:
+    def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
-        # The Siebel-side auth mode (see auth_config.py). In ``oauth2`` mode the
-        # loader forces the session tool's input_schema to an empty object
-        # schema on EVERY load — an operator spec cannot weaken the mode by
-        # (re-)adding identity arguments to the session tool, and a caller
-        # supplying any gets an unknown-property validation error.
-        self.auth_mode = auth_mode
         self._spec_path = _resolve_spec_path(settings)
         self._spec_mtime: float | None = None
         self._lock = threading.Lock()
@@ -534,14 +541,6 @@ class ToolRegistry:
         # first good load a reload failure is non-fatal (log + keep last valid).
         self._first_load: bool = True
         self._reload_if_changed()
-
-    @property
-    def session_tool_name(self) -> str:
-        """Name of the spec's single establishes_session tool — the one the
-        transports call to create a session and whose session_id they inject.
-        Set on every successful load; a successful load always has exactly one."""
-        assert self._snapshot is not None, "no tool spec loaded"
-        return self._snapshot.session_tool_name
 
     @property
     def spec_path(self) -> str:
@@ -580,16 +579,17 @@ class ToolRegistry:
             "content_hash": snap.content_hash if snap else "",
         }
 
-    def _load_valid_tools(self) -> tuple[dict[str, ToolSpec], dict[str, list[str]], str]:
+    def _load_valid_tools(self) -> tuple[dict[str, ToolSpec], dict[str, list[str]]]:
         """Read, parse, deref, validate, and resolve executors for the spec file.
-        Returns a fresh ``name → ToolSpec`` map, the loaded ``preferred_fields``
-        mapping, and the session-tool name on success; raises ``_SpecError`` on
-        any failure so the caller can keep the last valid set. Every entry must
-        declare a known ``kind``; the kind's validator checks its kind-specific
-        options and the kind's assembler binds the executor — a single bad entry
-        rejects the whole reload so a half-edited spec never partially replaces a
-        good one. This method touches no instance state: the caller builds the
-        immutable snapshot from the return value under the lock."""
+        Returns a fresh ``name → ToolSpec`` map and the loaded ``preferred_fields``
+        mapping on success; raises ``_SpecError`` on any failure so the caller
+        can keep the last valid set. Every entry must declare a known ``kind``
+        and carry no credential-like property; the kind's validator checks its
+        kind-specific options and the kind's assembler binds the executor — a
+        single bad entry rejects the whole reload so a half-edited spec never
+        partially replaces a good one. This method touches no instance state:
+        the caller builds the immutable snapshot from the return value under
+        the lock."""
         try:
             with open(self._spec_path, encoding="utf-8") as fh:
                 data = json.loads(fh.read(), object_pairs_hook=_no_dup_pairs)
@@ -623,6 +623,12 @@ class ToolRegistry:
                 raise _SpecError(f"$ref error in {name!r}: {exc}") from exc
             if not _valid_resolved_schema(schema):
                 raise _SpecError(f"invalid resolved schema for {name!r}")
+            credential_prop = _credential_property(schema)
+            if credential_prop is not None:
+                raise _SpecError(
+                    f"tool {name!r}: property {credential_prop!r} may not be a tool argument — "
+                    "no tool takes credentials or a session id"
+                )
             # Central allowed/required-option enforcement (finding 13): each
             # _KindSpec carries the allowed/required option sets populated by its
             # executor; check them once here so the per-kind validate callbacks
@@ -650,35 +656,10 @@ class ToolRegistry:
                 input_schema=schema,
                 handler=handler,
                 enabled=bool(entry["enabled"]),
-                establishes_session=bool(entry.get("establishes_session", False)),
                 options=deepcopy(entry.get("options") or {}),
                 annotations={**kind_spec.default_annotations, **(entry.get("annotations") or {})},
             )
-        # Exactly one entry establishes a session; it must be enabled. The
-        # transports read its name from session_tool_name, so this invariant is
-        # what lets them avoid hard-coding a tool name.
-        session_tools = [n for n, t in built.items() if t.establishes_session]
-        if len(session_tools) != 1:
-            raise _SpecError(
-                f"exactly one tool must mark establishes_session (found {len(session_tools)}: {session_tools!r})"
-            )
-        session_name = session_tools[0]
-        session_spec = built[session_name]
-        if not session_spec.enabled:
-            raise _SpecError(f"establishes_session tool {session_name!r} must be enabled")
-        if self.auth_mode == "oauth2":
-            # The session tool takes no arguments in oauth2 mode — the identity
-            # comes from the verified access token, never from tool arguments.
-            # Forced here, after all spec validation, so no spec (bundled or
-            # operator-supplied) can weaken it on load or hot-reload.
-            session_spec.input_schema = {"type": "object", "properties": {}, "additionalProperties": False}
-            # The spec's description is written for the session-id flow ("call
-            # this before any other tool, pass the session_id on"). Under
-            # oauth2 that makes the model call it first in every conversation
-            # and after every error, for nothing. Forced like the schema, and
-            # name-free so this module stays free of tool names.
-            session_spec.description = _OAUTH2_SESSION_TOOL_DESCRIPTION
-        return built, preferred_fields, session_name
+        return built, preferred_fields
 
     def _exposed_tools(self, built: dict[str, ToolSpec]) -> list[dict[str, Any]]:
         """The filtered tool list clients see via ``list_tools()``: disabled
@@ -742,7 +723,7 @@ class ToolRegistry:
                 return
 
             try:
-                built, preferred_fields, session_name = self._load_valid_tools()
+                built, preferred_fields = self._load_valid_tools()
                 validators = self._build_validators(built)
             except (_SpecError, RecursionError) as exc:
                 # Record this mtime so a broken file isn't re-read on every list
@@ -772,7 +753,6 @@ class ToolRegistry:
             snapshot = ToolSnapshot(
                 tools=built,
                 preferred_fields=preferred_fields,
-                session_tool_name=session_name,
                 spec_version=new_version,
                 content_hash=new_hash,
                 exposed_tools=exposed,
@@ -845,9 +825,8 @@ class ToolRegistry:
         # must be refused here even when the caller never invoked list_tools()
         # first (the lazy reload in list_tools/snapshot is the other entry point).
         # Re-read the snapshot reference exactly once after the reload so the
-        # tool lookup, validators and preferred_fields / session_tool_name used
-        # below all come from the same version — a concurrent reload can never
-        # split them.
+        # tool lookup, validators and preferred_fields used below all come
+        # from the same version — a concurrent reload can never split them.
         self._reload_if_changed()
         snap = self._snapshot
         assert snap is not None, "no tool spec loaded"
@@ -872,8 +851,6 @@ class ToolRegistry:
                     settings=self.settings,
                     session=session,
                     preferred_fields=snap.preferred_fields,
-                    session_tool_name=snap.session_tool_name,
-                    auth_mode=self.auth_mode,
                     tool_options=dict(tool.options),
                 ),
             )

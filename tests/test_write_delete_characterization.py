@@ -290,7 +290,7 @@ async def test_write_tools_unauthenticated_returns_error(tmp_path) -> None:
     for tool in ("create_record", "create_record_json", "update_record", "create_child_record"):
         resp = await reg.call(tool, valid_args[tool], _session(None))
         assert resp.get("isError") is True, tool
-        assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+        assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 @pytest.mark.asyncio
@@ -298,7 +298,7 @@ async def test_delete_record_unauthenticated_returns_error(tmp_path) -> None:
     reg = _delete_registry(tmp_path)
     resp = await reg.call("delete_record", {"business_object": "Account", "id": "1"}, _session(None))
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 # --- access gating ----------------------------------------------------------

@@ -299,4 +299,4 @@ async def test_unauthenticated_session_returns_error() -> None:
     reg, session = _reg_and_session(None)
     resp = await reg.call("query_data", {"business_object": "Account"}, session)
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."

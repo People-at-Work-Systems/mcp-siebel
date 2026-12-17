@@ -30,9 +30,11 @@ class _SpecError(Exception):
 
 # Spec fields every entry may carry, regardless of kind. Kind-specific options
 # (e.g. ``handler`` for python, ``scope``/``result``/``render`` for bc_query) are
-# everything else on the entry and are validated per-kind.
+# everything else on the entry and are validated per-kind. ``establishes_session``
+# was removed in 0.2.3 (sessions are created by the transport) — a spec carrying
+# it is a load error, not an unknown option.
 _COMMON_FIELDS: frozenset[str] = frozenset(
-    {"description", "input_schema", "kind", "enabled", "establishes_session", "annotations"}
+    {"description", "input_schema", "kind", "enabled", "annotations"}
 )
 
 # MCP tool annotation keys a spec entry's ``annotations`` object may carry (the

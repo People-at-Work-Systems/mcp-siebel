@@ -1,5 +1,5 @@
-"""CR-3: the session tool's description in oauth2 mode, and CR-8: the
-read-only section of the server instructions."""
+"""The read-only section of the server instructions (the session-tool
+description parts of CR-3 died with the session tool itself)."""
 
 from __future__ import annotations
 
@@ -13,19 +13,6 @@ from mcp_siebel.tools import ToolRegistry
 
 def _bundled_spec() -> dict:
     return json.loads(files("mcp_siebel").joinpath("specs", "tool_specs.json").read_text(encoding="utf-8"))
-
-
-def test_oauth2_replaces_session_tool_description() -> None:
-    reg = ToolRegistry(AppSettings(), auth_mode="oauth2")
-    tool = {t["name"]: t for t in reg.list_tools()}[reg.session_tool_name]
-    assert "session_id" not in tool["description"]
-    assert "no call is needed before other tools" in tool["description"]
-
-
-def test_sso_header_keeps_spec_description() -> None:
-    reg = ToolRegistry(AppSettings(), auth_mode="sso_header")
-    tool = {t["name"]: t for t in reg.list_tools()}[reg.session_tool_name]
-    assert tool["description"] == _bundled_spec()["tools"][reg.session_tool_name]["description"]
 
 
 def test_bundled_spec_is_read_only() -> None:
@@ -47,5 +34,5 @@ def test_tool_without_hint_counts_as_write() -> None:
 
 
 def test_read_only_section_only_when_asked() -> None:
-    assert "## Read-only connection" in load_instructions("authenticate", "oauth2", read_only=True)
-    assert "## Read-only connection" not in load_instructions("authenticate", "oauth2", read_only=False)
+    assert "## Read-only connection" in load_instructions(read_only=True)
+    assert "## Read-only connection" not in load_instructions(read_only=False)

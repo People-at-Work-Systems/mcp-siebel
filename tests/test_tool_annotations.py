@@ -21,7 +21,6 @@ from mcp_siebel.tools import _KINDS, ToolRegistry, _resolve_handler, _SpecError
 # The classification from the change request (CR-2): readOnlyHint per tool.
 READ_ONLY = {
     "aggregate_data",
-    "authenticate",
     "count_records",
     "describe_business_object",
     "describe_business_object_json",

@@ -275,7 +275,7 @@ async def test_get_record_unauthenticated_returns_error() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("get_record", {"business_object": "Account", "id": "1"}, _session(None))
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 # --- get_record_with_children ---------------------------------------------

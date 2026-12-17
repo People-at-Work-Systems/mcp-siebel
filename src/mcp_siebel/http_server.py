@@ -6,23 +6,23 @@ mcp-siebel[http]``); the stdio entry point (``mcp-siebel``) never imports it.
 Two Siebel-side auth modes (the ``auth`` section of ``SIEBEL_CONFIG``, see
 ``auth_config.py``):
 
-* ``sso_header`` (dev) — the 0.2.2 surface, unchanged: legacy MCP SSE at
-  ``/sse`` + ``/messages/``, REST (``/tools``, ``/sessions``, ``/tools/{name}``,
-  ``/mcp/tools``, ``/mcp/call/{name}``, ``/tools/events``) guarded by
-  ``MCP_API_TOKEN``, sessions created by the ``authenticate`` tool with the
-  caller-supplied username, ``session_id`` passed back to the client.
+* ``sso_header`` (dev) — the legacy surface: MCP SSE at ``/sse`` +
+  ``/messages/`` and REST (``/tools``, ``/tools/{name}``, ``/mcp/tools``,
+  ``/mcp/call/{name}``, ``/tools/events``) guarded by ``MCP_API_TOKEN``.
+  Sessions are created implicitly for the caller: one per SSE connection, one
+  shared session per development user on REST. No tool takes or returns a
+  session id.
 * ``oauth2`` — the production surface behind the organization's OAuth edge:
   every protected path requires the user's verified access token (edge-forwarded
   in ``Authorization`` or a configured header). MCP clients use the Streamable
   HTTP transport at ``/mcp`` (transport sessions bound to the principal; a
   foreign principal with a known ``Mcp-Session-Id`` gets 404). The REST surface
-  keeps its exact 0.2.2 request/response shape (the host-application contract) with
-  the same token verification replacing the API token: ``POST
-  /tools/{session_tool}`` with empty arguments creates a session bound to the
-  token's principal and returns ``session_id`` as before; follow-up calls run
-  only when the presented token belongs to the same principal. The legacy SSE
-  transport is NOT served in this mode. RFC 9728 protected-resource metadata is
-  published unless the edge handles MCP authorization itself.
+  keeps its request/response shape with the same token verification replacing
+  the API token: the body carries only ``arguments``, and the session is bound
+  to the caller's principal (a ``session_id`` body is rejected with 400).
+  The legacy SSE transport is NOT served in this mode. RFC 9728
+  protected-resource metadata is published unless the edge handles MCP
+  authorization itself.
 
 No login, redirect, callback or client-registration endpoint exists in either
 mode — the edge (or a host application acting as one) authenticates the
@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import weakref
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -61,7 +62,7 @@ from mcp.types import (
     ToolAnnotations,
 )
 from prometheus_fastapi_instrumentator import Instrumentator
-from pydantic import AnyHttpUrl, BaseModel, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.routing import Route
 
@@ -71,9 +72,8 @@ from .config import load_settings
 from .context import CorrelationMiddleware, session_id_var, turn_id_var
 from .identity import CallerIdentity, IdentityRejectedError, build_identity_resolver
 from .notifications import McpSessionBroadcaster, SseSubscribers, make_spec_changed_hook, sse_events_stream
-from .oauth import EdgeTokenVerifier, UserTokenProvider, request_token_var
-from .schema_cache import SchemaCache
-from .siebel_client import SiebelClient
+from .oauth import EdgeTokenVerifier, request_token_var
+from .sessions import bind_dev_session, bind_oauth2_session
 from .system_prompt import load_instructions, tools_are_read_only
 from .tools import SessionContext, SessionStore, ToolRegistry
 from .watcher import ToolSpecWatcher
@@ -139,7 +139,7 @@ _IS_OAUTH2 = auth.config.mode == "oauth2"
 if not _IS_OAUTH2 and not settings.api_token:
     log.warning("MCP_API_TOKEN not set — HTTP/SSE server is unauthenticated.")
 sessions = SessionStore(settings.session_timeout_ms / 1000)
-registry = ToolRegistry(settings, auth_mode=auth.config.mode)
+registry = ToolRegistry(settings)
 # Spec watcher: started on app startup, stopped on shutdown (see _lifespan).
 watcher = ToolSpecWatcher(registry, settings)
 # Spec-change fan-out: MCP sessions get tools/list_changed; REST /tools/events
@@ -215,16 +215,36 @@ async def _call_tool(
 
     if _IS_OAUTH2:
         return await _call_tool_oauth2(ctx, name, args)
-    session_id = args.pop("session_id", None)
-    session = sessions.get(session_id)
-    if name == registry.session_tool_name:
-        session = sessions.create()
+    # Legacy SSE transport: one session per connection, created on the first
+    # tool call for the configured development user and dropped with the
+    # connection (the weak map below evicts it once the SDK session object is
+    # collected; the store's TTL bounds the rest).
+    session = _sse_session(getattr(ctx, "session", None))
     result = await registry.call(name, args, session)
-    if name == registry.session_tool_name and session is not None:
-        result = {**result, "session_id": session.session_id}
     content = result.get("content") or [{"type": "text", "text": str(result)}]
     texts: list[ContentBlock] = [TextContent(type="text", text=c["text"]) for c in content if c.get("type") == "text"]
     return CallToolResult(content=texts, is_error=bool(result.get("isError")))
+
+
+# Per-connection sessions of the legacy SSE transport: SDK session object ->
+# SessionStore id. Weak-keyed, so a closed connection's entry disappears with
+# its SDK session object and the per-user state is reclaimed at the latest at
+# the session TTL.
+_sse_sessions: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
+
+
+def _sse_session(sdk_session: Any) -> SessionContext:
+    """The connection's session, created on its first tool call."""
+    sid = _sse_sessions.get(sdk_session) if sdk_session is not None else None
+    if sid is not None:
+        session = sessions.get(sid)
+        if session is not None:
+            return session
+    session = sessions.create()
+    bind_dev_session(session, settings, auth)
+    if sdk_session is not None:
+        _sse_sessions[sdk_session] = session.session_id
+    return session
 
 
 async def _call_tool_oauth2(ctx: ServerRequestContext[Any], name: str, args: dict[str, Any]) -> CallToolResult:
@@ -278,51 +298,18 @@ def _streamable_session_for(
         session = sessions.get(existing_id)
         if session is not None:
             return session
+    assert _oauth2 is not None  # this helper only runs in oauth2 mode
     session = sessions.create()
     session.identity = identity
-    _ensure_session_client(session)
+    bind_oauth2_session(session, settings, _oauth2, auth.client_secret)
     _streamable_sessions[key] = session.session_id
     return session
 
 
-def _ensure_session_client(session: SessionContext) -> None:
-    """Bind the per-user Siebel client at the first tool call.
-
-    Bearer mode with a session-scoped token provider: the exchanged Siebel
-    tokens (and their cache) live and die with this session. The first
-    successful Siebel response marks the session ``siebel_confirmed`` via the
-    client's on_success hook.
-    """
-    if session.client is not None or _oauth2 is None:
-        return
-    provider = UserTokenProvider(
-        _oauth2,
-        client_secret=auth.client_secret.get_secret_value() if auth.client_secret else "",
-        verify=settings.ca_bundle or settings.verify_tls,
-        timeout=settings.request_timeout_ms / 1000,
-        clock_skew=_oauth2.inbound.clock_skew_seconds,
-    )
-    session.client = SiebelClient(
-        base_url=settings.base_url,
-        auth_mode="bearer",
-        token_provider=provider,
-        page_size=settings.default_page_size,
-        request_timeout_ms=settings.request_timeout_ms,
-        max_concurrent_requests=settings.max_concurrent_requests,
-        verify_tls=settings.verify_tls,
-        ca_bundle=settings.ca_bundle,
-        repository_workspace=settings.repository_workspace,
-        on_success=lambda: setattr(session, "siebel_confirmed", True),
-    )
-    session.cache = SchemaCache(session.client)
-
-
 # LLM-facing server instructions, delivered in the Initialize handshake —
-# the oauth2 variant mentions no credentials and no session id.
-# _INSTRUCTIONS = load_instructions(registry.session_tool_name, auth.config.mode)
-_INSTRUCTIONS = load_instructions(
-    registry.session_tool_name, auth.config.mode, read_only=tools_are_read_only(registry.list_tools())
-)
+# they name no credentials and no session id; the guardrail sections are
+# appended by load_instructions.
+_INSTRUCTIONS = load_instructions(read_only=tools_are_read_only(registry.list_tools()))
 
 _mcp = Server("siebel-crm", instructions=_INSTRUCTIONS, on_list_tools=_list_tools, on_call_tool=_call_tool)
 
@@ -384,18 +371,17 @@ if not _IS_OAUTH2:
 # ---------------------------------------------------------------------------
 
 
-class SessionCreateRequest(BaseModel):
-    username: str | None = None
-    password: str | None = None
-
-
-class SessionCreateResponse(BaseModel):
-    session_id: str
-    result: dict[str, Any]
-
-
 class ToolCallRequest(BaseModel):
-    session_id: str | None = None
+    """The host-application request body: only ``arguments``.
+
+    ``session_id`` is modelled (not forbidden) so a caller still sending the
+    0.2.2 shape gets an explicit 400 explaining the contract change, not a
+    validation-error 422.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: Any | None = None
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -500,27 +486,6 @@ async def health(request: Request) -> dict[str, Any]:
     }
 
 
-@app.get("/sessions/{session_id}", dependencies=[_REST_GUARD])
-async def get_session(session_id: str, request: Request) -> dict[str, Any]:
-    """Return the session's state for its owner, 404 otherwise.
-
-    In oauth2 mode a session id alone grants nothing: the request's verified
-    principal must own the session, and a foreign owner gets the same 404 as a
-    missing session (no existence or identity disclosure). The response carries
-    no credentials, no token and no technical login."""
-    session = sessions.get(session_id)
-    if session is None or not (session.client or session.demo_authenticated):
-        raise HTTPException(status_code=404, detail="Session not found or not authenticated")
-    identity = _request_identity(request)
-    if _IS_OAUTH2:
-        assert identity is not None
-        owner = session.identity.principal() if session.identity is not None else None
-        if owner != identity.principal():
-            raise HTTPException(status_code=404, detail="Session not found or not authenticated")
-        return {"session_id": session_id, "authenticated": True, "siebel_confirmed": session.siebel_confirmed}
-    return {"session_id": session_id, "username": session.username}
-
-
 @app.get("/tools", dependencies=[_REST_GUARD])
 async def list_tools(request: Request) -> Response:
     """The exposed tool list, ETagged with the spec_version. If-None-Match that
@@ -552,74 +517,52 @@ async def tools_events() -> StreamingResponse:
 
 
 # ---------------------------------------------------------------------------
-# REST tool surface (host-application contract — request/response shape unchanged)
-# ---------------------------------------------------------------------------
-
-
-def _owner_mismatch(session: SessionContext, identity: CallerIdentity) -> bool:
-    owner = session.identity.principal() if session.identity is not None else None
-    return owner != identity.principal()
-
-
-@app.post("/sessions", dependencies=[_REST_GUARD])
-async def create_session(request: SessionCreateRequest, raw_request: Request) -> SessionCreateResponse:
-    identity = _request_identity(raw_request)
-    if _IS_OAUTH2:
-        # Identity comes from the verified token — never from arguments. A
-        # username/password body is rejected outright (the registry's forced
-        # empty schema rejects them for /tools/{name} too).
-        assert identity is not None
-        if request.username or request.password:
-            raise HTTPException(status_code=422, detail="username/password are not accepted in oauth2 mode")
-        session = sessions.create()
-        session.identity = identity
-        _ensure_session_client(session)
-        result = await registry.call(registry.session_tool_name, {}, session)
-        return SessionCreateResponse(session_id=session.session_id, result=result)
-    if request.username is None:
-        # 0.2.2 shape: the body must carry a username.
-        raise HTTPException(status_code=422, detail="username is required")
-    session = sessions.create()
-    result = await registry.call(
-        registry.session_tool_name,
-        {"username": request.username, "password": request.password},
-        session,
-    )
-    return SessionCreateResponse(session_id=session.session_id, result=result)
+# REST tool surface (host-application contract — arguments only)
+# --------------------------------------------------------------------------- #
 
 
 @app.post("/tools/{tool_name}", dependencies=[_REST_GUARD])
 async def call_tool(tool_name: str, request: ToolCallRequest, raw_request: Request) -> dict[str, Any]:
-    identity = _request_identity(raw_request)
+    """Call a tool for the resolved caller. Sessions are implicit — bound to
+    the caller's principal (oauth2) or the shared development user
+    (sso_header) — and never passed or returned."""
+    if request.session_id is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="sessions are bound to the caller; the request body carries only arguments",
+        )
     if _IS_OAUTH2:
-        assert identity is not None
-        session = sessions.get(request.session_id)
-        # A session id alone grants nothing: a known id owned by another
-        # principal answers exactly like an unknown one.
-        if session is not None and _owner_mismatch(session, identity):
-            session = None
-        if tool_name == registry.session_tool_name:
-            session = sessions.create()
-            session.identity = identity
-            _ensure_session_client(session)
-        elif session is not None:
-            _ensure_session_client(session)
-        result = await registry.call(tool_name, request.arguments, session)
-        if tool_name == registry.session_tool_name and session is not None:
-            result = {**result, "session_id": session.session_id}
-        return result
-    session = sessions.get(request.session_id)
-    if tool_name == registry.session_tool_name:
-        session = sessions.create()
-    result = await registry.call(tool_name, request.arguments, session)
-    if tool_name == registry.session_tool_name and session is not None:
-        result = {**result, "session_id": session.session_id}
-    return result
+        identity = _request_identity(raw_request)
+        assert identity is not None  # the oauth2 guard resolved it
+        session = _principal_session(identity)
+    else:
+        session = _dev_rest_session()
+    return await registry.call(tool_name, request.arguments, session)
 
 
 @app.post("/mcp/call/{tool_name}", dependencies=[_REST_GUARD])
 async def call_mcp_tool(tool_name: str, request: ToolCallRequest, raw_request: Request) -> dict[str, Any]:
     return await call_tool(tool_name, request, raw_request)
+
+
+def _dev_rest_session() -> SessionContext:
+    """sso_header mode: the one shared session of the development user that
+    every REST call runs on (all REST callers share the dev user)."""
+    return sessions.ensure("rest-dev", lambda session: bind_dev_session(session, settings, auth))
+
+
+def _principal_session(identity: CallerIdentity) -> SessionContext:
+    """oauth2 mode: the session bound to the caller's principal — a different
+    person is a different session, and no session id is ever exchanged."""
+    assert _oauth2 is not None  # this helper only runs in oauth2 mode
+    key = "|".join(p or "" for p in identity.principal())
+
+    def _init(session: SessionContext) -> None:
+        session.identity = identity
+        bind_oauth2_session(session, settings, _oauth2, auth.client_secret)
+
+    return sessions.ensure(f"principal:{key}", _init)
+
 
 
 # ---------------------------------------------------------------------------

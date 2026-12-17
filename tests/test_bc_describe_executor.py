@@ -331,4 +331,4 @@ async def test_describe_unauthenticated_returns_error(tmp_path) -> None:
     reg = _reg(tmp_path, {"x": _describe(source="business_objects", render="list_prose")})
     resp = await reg.call("x", {}, _no_auth())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."

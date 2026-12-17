@@ -155,35 +155,6 @@
         "additionalProperties": false
       }
     },
-    "authenticate": {
-      "description": "Start a Siebel session for the user. Call this before any other Siebel tool and pass the returned session_id to every subsequent tool call in the conversation. If a tool reports an authentication or session error, call this again and retry the operation.",
-      "kind": "python",
-      "enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "openWorldHint": false
-      },
-      "establishes_session": true,
-      "handler": "mcp_siebel.handlers.auth:_authenticate",
-      "input_schema": {
-        "properties": {
-          "password": {
-            "description": "Siebel password.",
-            "type": "string"
-          },
-          "username": {
-            "description": "Siebel user name.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username",
-          "password"
-        ],
-        "type": "object",
-        "additionalProperties": false
-      }
-    },
     "calculate_date": {
       "description": "Resolve a relative date to MM/DD/YYYY, or a named period to a from/to range. Understands: today, tomorrow, yesterday; this/next/last <weekday>; this/next/last week|month|quarter|year (range); start of / end of this/next/last week|month|quarter|year; in N days|weeks|months|years; N days|weeks|months|years ago. For 'this week' and similar, one call returns both dates and a ready searchspec condition. Always call this before using a relative date in a searchspec or in create/update data; never calculate dates yourself.",
       "kind": "python",

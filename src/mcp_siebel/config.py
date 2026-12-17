@@ -96,15 +96,11 @@ class AppSettings(BaseSettings):
         populate_by_name=True,
     )
 
-    # -- Mode -----------------------------------------------------------------
-    mcp_mode: str = "standalone"
-
     # -- Siebel connection ----------------------------------------------------
     base_url: str = ""
     # Alternative to base_url: build from host + scheme
     host: str = ""
     scheme: str = "http"
-    sso_header: str = "SBL_USER"
     language_code: str = "ENU"
     # TLS verification for outbound calls to Siebel. Default true (verify the
     # server certificate). Against a self-signed dev Siebel, set SIEBEL_CA_BUNDLE
@@ -112,22 +108,6 @@ class AppSettings(BaseSettings):
     # disable verification (dev only).
     verify_tls: bool = True
     ca_bundle: str = ""
-
-    # -- Auth probe (standalone) ---------------------------------------------
-    # In standalone mode _authenticate probes the SSO identity with a real data
-    # query against this business object/component (page_size=1): a 200 means
-    # the SSO header is trusted; any error means it isn't. The catalogue
-    # (/data/describe) is guest-accessible on some Siebel instances and can't
-    # validate the identity, so a data query is required.
-    #
-    # The probe BO/BC must be (a) REST-enabled and (b) NOT accessible to an
-    # unauthenticated/guest identity — a bogus SSO header must yield an error
-    # (>=400), not a 200. If it returns 200 for guest (e.g. Account on instances
-    # that grant guest read access), the probe can't detect an invalid header
-    # and will report success. Override per instance; Account/Account is a
-    # reasonable default for standard Siebel sample DBs.
-    probe_business_object: str = "Account"
-    probe_business_component: str = "Account"
 
     # -- Siebel tuning --------------------------------------------------------
     default_page_size: int = Field(default=20, ge=1, le=100)

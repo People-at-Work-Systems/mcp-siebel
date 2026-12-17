@@ -102,9 +102,9 @@ async def test_recorded_contract(case: dict[str, Any], monkeypatch: pytest.Monke
 
 def test_every_enabled_tool_has_a_recorded_case() -> None:
     covered = {c["tool"] for c in _CASES["cases"]}
-    # authenticate needs a live IdP; calculate_date never calls Siebel and has
-    # its own tests (test_calculate_date.py).
-    assert ENABLED - covered - {"authenticate", "calculate_date"} == set()
+    # calculate_date never calls Siebel and has its own tests
+    # (test_calculate_date.py).
+    assert ENABLED - covered - {"calculate_date"} == set()
 
 
 def test_recorded_counts_match_siebel() -> None:

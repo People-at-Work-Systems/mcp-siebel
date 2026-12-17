@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mcp-siebel.dev/schemas/tool_specs.schema.json",
   "title": "mcp-siebel tool spec",
-  "description": "JSON Schema for src/mcp_siebel/specs/tool_specs.json. Describes the top-level sections ($defs, preferred_fields, tools), the fields common to every entry (description, kind, enabled, establishes_session, annotations, input_schema), and the per-kind options validated with if/then on 'kind'. This is an authoring aid for editors (autocomplete + validation); the loader's runtime validation remains the source of truth \u2014 a spec that passes this schema may still be rejected by the loader (e.g. a render from the wrong family for a kind's mode/source/result, a handler that does not resolve, or a cross-field rule this schema does not express).",
+  "description": "JSON Schema for src/mcp_siebel/specs/tool_specs.json. Describes the top-level sections ($defs, preferred_fields, tools), the fields common to every entry (description, kind, enabled, annotations, input_schema), and the per-kind options validated with if/then on 'kind'. establishes_session was removed in 0.2.3 (sessions are created by the transport); a spec carrying it is rejected, as is a tool property named like a credential or a session id (username, password, passwd, token, access_token, secret, credential, session_id, case-insensitive). This is an authoring aid for editors (autocomplete + validation); the loader's runtime validation remains the source of truth \u2014 a spec that passes this schema may still be rejected by the loader (e.g. a render from the wrong family for a kind's mode/source/result, a handler that does not resolve, or a cross-field rule this schema does not express).",
   "type": "object",
   "required": [
     "tools"
@@ -121,10 +121,6 @@
         "enabled": {
           "type": "boolean",
           "description": "The single on/off switch for a tool. false hides it from list_tools() and refuses it in call(). Mandatory on every entry \u2014 there is no silent default, so a deployer must opt in to each tool explicitly. The bundled spec sets enabled: false on its write/delete/external tools plus the opt-in read tool get_employee_responsibilities (read-only by default), and enabled: true on the rest; flip enabled: true in an override spec to turn a tool on \u2014 no env var."
-        },
-        "establishes_session": {
-          "type": "boolean",
-          "description": "True for the single tool the transports call to create a session. Exactly one entry must set this; it must also be enabled (checked by the loader)."
         },
         "annotations": {
           "type": "object",

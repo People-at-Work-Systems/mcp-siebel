@@ -61,7 +61,7 @@ async def test_options_accepted_for_python_kind(tmp_path) -> None:
     path = tmp_path / "spec.json"
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "m1"})},
+        {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": "m1"})},
     )
     registry = _registry(path)
     assert registry._tools["probe"].options == {"marker": "m1"}
@@ -72,7 +72,7 @@ async def test_options_accepted_for_python_kind(tmp_path) -> None:
 def test_options_must_be_an_object(tmp_path) -> None:
     path = tmp_path / "spec.json"
     entry = _probe_entry("not-an-object")
-    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"], "probe": entry})
+    _write_spec(path, {"calculate_date": _bundled_tools()["calculate_date"], "probe": entry})
     with pytest.raises(_SpecError, match="options.*object"):
         _registry(path)
 
@@ -81,7 +81,7 @@ def test_options_rejected_for_other_kinds(tmp_path) -> None:
     path = tmp_path / "spec.json"
     query_data = dict(_bundled_tools()["query_data"])
     query_data["options"] = {"marker": "no"}
-    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"], "query_data": query_data})
+    _write_spec(path, {"calculate_date": _bundled_tools()["calculate_date"], "query_data": query_data})
     with pytest.raises(_SpecError, match="unknown option"):
         _registry(path)
 
@@ -108,7 +108,7 @@ def test_validate_options_unknown_key_is_a_load_error(tmp_path) -> None:
     path = tmp_path / "spec.json"
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "m", "extra": "x"})},
+        {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": "m", "extra": "x"})},
     )
     with pytest.raises(_SpecError, match="unknown option"):
         _registry(path)
@@ -118,7 +118,7 @@ def test_validate_options_empty_value_is_a_load_error(tmp_path) -> None:
     path = tmp_path / "spec.json"
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": ""})},
+        {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": ""})},
     )
     with pytest.raises(_SpecError, match="marker"):
         _registry(path)
@@ -136,7 +136,7 @@ def test_validate_options_missing_required_key_is_a_load_error(tmp_path) -> None
         "options": {"business_object": "Employee ERM"},  # the other required keys missing
         "input_schema": {"type": "object", "properties": {}},
     }
-    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"], "tool": entry})
+    _write_spec(path, {"calculate_date": _bundled_tools()["calculate_date"], "tool": entry})
     with pytest.raises(_SpecError, match="business_component"):
         _registry(path)
 
@@ -145,7 +145,7 @@ async def test_failed_reload_keeps_last_valid_options(tmp_path) -> None:
     path = tmp_path / "spec.json"
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "valid"})},
+        {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": "valid"})},
     )
     registry = _registry(path)
     assert _text_of(await registry.call("probe", {}, None)) == "valid"
@@ -156,7 +156,7 @@ async def test_failed_reload_keeps_last_valid_options(tmp_path) -> None:
             {
                 "$defs": _bundled_defs(),
                 "tools": {
-                    "authenticate": _bundled_tools()["authenticate"],
+                    "calculate_date": _bundled_tools()["calculate_date"],
                     "probe": _probe_entry({"marker": ""}),
                 },
             },
@@ -177,7 +177,7 @@ async def test_failed_reload_keeps_last_valid_options(tmp_path) -> None:
 
 async def test_options_only_change_reaches_handler_without_restart(tmp_path) -> None:
     path = tmp_path / "spec.json"
-    tools_v1 = {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "v1"})}
+    tools_v1 = {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": "v1"})}
     _write_spec(path, tools_v1)
     registry = _registry(path)
     notified: list[object] = []
@@ -190,7 +190,10 @@ async def test_options_only_change_reaches_handler_without_restart(tmp_path) -> 
         json.dumps(
             {
                 "$defs": _bundled_defs(),
-                "tools": {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "v2"})},
+                "tools": {
+                    "calculate_date": _bundled_tools()["calculate_date"],
+                    "probe": _probe_entry({"marker": "v2"}),
+                },
             },
             sort_keys=True,
             indent=2,
@@ -210,7 +213,7 @@ async def test_options_only_change_reaches_handler_without_restart(tmp_path) -> 
 
 def test_spec_version_and_hash_unchanged_on_options_only_change(tmp_path) -> None:
     path = tmp_path / "spec.json"
-    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "v1"})})
+    _write_spec(path, {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": "v1"})})
     registry = _registry(path)
     before = registry.health_status()
 
@@ -218,7 +221,10 @@ def test_spec_version_and_hash_unchanged_on_options_only_change(tmp_path) -> Non
         json.dumps(
             {
                 "$defs": _bundled_defs(),
-                "tools": {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "v2"})},
+                "tools": {
+                    "calculate_date": _bundled_tools()["calculate_date"],
+                    "probe": _probe_entry({"marker": "v2"}),
+                },
             },
             sort_keys=True,
             indent=2,
@@ -250,9 +256,9 @@ async def test_concurrent_call_never_mixes_tools_and_options(tmp_path) -> None:
     path = tmp_path / "spec.json"
     v1 = {
         "$defs": _bundled_defs(),
-        "tools": {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry({"marker": "v1"})},
+        "tools": {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry({"marker": "v1"})},
     }
-    v2 = {"$defs": _bundled_defs(), "tools": {"authenticate": _bundled_tools()["authenticate"]}}
+    v2 = {"$defs": _bundled_defs(), "tools": {"calculate_date": _bundled_tools()["calculate_date"]}}
     path.write_text(json.dumps(v1, sort_keys=True, indent=2), encoding="utf-8")
     registry = _registry(path)
 
@@ -340,7 +346,7 @@ def test_responsibilities_without_options_is_a_load_error(tmp_path) -> None:
     """An operator spec that enables the tool but omits the options block must
     fail at load time (fail closed), not with a KeyError at the first call."""
     path = tmp_path / "spec.json"
-    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"], "tool": _responsibilities_entry()})
+    _write_spec(path, {"calculate_date": _bundled_tools()["calculate_date"], "tool": _responsibilities_entry()})
     with pytest.raises(_SpecError) as excinfo:
         _registry(path)
     assert "tool" in str(excinfo.value)
@@ -351,7 +357,7 @@ def test_responsibilities_with_empty_options_is_a_load_error(tmp_path) -> None:
     path = tmp_path / "spec.json"
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "tool": _responsibilities_entry(options={})},
+        {"calculate_date": _bundled_tools()["calculate_date"], "tool": _responsibilities_entry(options={})},
     )
     with pytest.raises(_SpecError) as excinfo:
         _registry(path)
@@ -365,7 +371,7 @@ async def test_reload_with_removed_options_keeps_last_valid(tmp_path) -> None:
     _write_spec(
         path,
         {
-            "authenticate": _bundled_tools()["authenticate"],
+            "calculate_date": _bundled_tools()["calculate_date"],
             "tool": _responsibilities_entry(options=_valid_responsibilities_options()),
             "probe": _probe_entry({"marker": "still-serving"}),
         },
@@ -378,7 +384,7 @@ async def test_reload_with_removed_options_keeps_last_valid(tmp_path) -> None:
             {
                 "$defs": _bundled_defs(),
                 "tools": {
-                    "authenticate": _bundled_tools()["authenticate"],
+                    "calculate_date": _bundled_tools()["calculate_date"],
                     "tool": _responsibilities_entry(),  # options block removed
                     "probe": _probe_entry({"marker": "should-not-load"}),
                 },
@@ -399,7 +405,7 @@ async def test_probe_without_options_still_loads(tmp_path) -> None:
     path = tmp_path / "spec.json"
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry()},
+        {"calculate_date": _bundled_tools()["calculate_date"], "probe": _probe_entry()},
     )
     registry = _registry(path)
     assert _text_of(await registry.call("probe", {}, None)) == "(none)"
@@ -420,7 +426,11 @@ async def test_handler_without_validate_options_loads_with_and_without_options(t
     entry_without = {k: v for k, v in entry_with.items() if k != "options"}
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "with_block": entry_with, "without_block": entry_without},
+        {
+            "calculate_date": _bundled_tools()["calculate_date"],
+            "with_block": entry_with,
+            "without_block": entry_without,
+        },
     )
     registry = _registry(path)
     assert registry._tools["with_block"].options == {"anything": "goes-unvalidated"}
@@ -435,7 +445,7 @@ def test_disabled_tool_with_invalid_options_is_a_load_error(tmp_path) -> None:
     _write_spec(
         path,
         {
-            "authenticate": _bundled_tools()["authenticate"],
+            "calculate_date": _bundled_tools()["calculate_date"],
             "off": {**_probe_entry({"marker": ""}), "enabled": False},
         },
     )

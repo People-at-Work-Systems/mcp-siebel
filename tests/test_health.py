@@ -21,7 +21,6 @@ def test_tools_are_listed():
     response = client.get("/tools")
     assert response.status_code == 200
     tool_names = {tool["name"] for tool in response.json()["tools"]}
-    assert "authenticate" in tool_names
     assert "query_data" in tool_names
     assert "calculate_date" in tool_names
 
@@ -31,7 +30,7 @@ def test_health_reports_loaded_tools_and_spec():
     assert response.status_code == 200
     body = response.json()
     # number of tools loaded from the spec (all of them, enabled or not)
-    assert body["tools"] == 30
+    assert body["tools"] == 29
     # the spec file the registry loaded from, and its mtime
     assert body["spec_path"].endswith("tool_specs.json")
     assert isinstance(body["spec_mtime"], (int, float))
@@ -45,7 +44,7 @@ def test_remote_caller_without_token_gets_status_only():
 
 def test_remote_caller_with_api_token_gets_detail(monkeypatch):
     monkeypatch.setattr(http_server.settings, "api_token", "s3cret")
-    assert client.get("/health", headers={"Authorization": "Bearer s3cret"}).json()["tools"] == 30
+    assert client.get("/health", headers={"Authorization": "Bearer s3cret"}).json()["tools"] == 29
     assert client.get("/health", headers={"Authorization": "Bearer wrong"}).json() == {"status": "ok"}
 
 

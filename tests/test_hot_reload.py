@@ -8,8 +8,8 @@ read it exactly once and never mix data from two spec versions. A change hook
 fires only after a successful reload whose *exposed* tool list actually changed
 (identical content or a failed reload fire nothing and bump nothing).
 ``/health`` exposes ``spec_version`` and the content hash. The
-"not authenticated" message is built from the registry's session-tool name, so
-no framework module hard-codes a tool name.
+"no Siebel session" message is name-free: no framework module hard-codes a
+tool name, and no tool establishes a session any more.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import threading
 import time
 
 from mcp_siebel.config import AppSettings
-from mcp_siebel.tools import ToolContext, ToolRegistry, ToolSnapshot
+from mcp_siebel.tools import ToolRegistry, ToolSnapshot
 from tests.test_tool_specs import (
     _bump_mtime,
     _bundled_defs,
@@ -29,8 +29,8 @@ from tests.test_tool_specs import (
 
 
 def _write_spec(path, tools: dict[str, object], preferred_fields: dict[str, list[str]] | None = None) -> None:
-    """Write a spec including the bundled $defs (so the bundled authenticate
-    entry resolves) and an optional top-level preferred_fields section."""
+    """Write a spec including the bundled $defs and an optional top-level
+    preferred_fields section."""
     payload: dict[str, object] = {"$defs": _bundled_defs(), "tools": tools}
     if preferred_fields is not None:
         payload["preferred_fields"] = preferred_fields
@@ -41,10 +41,13 @@ def _probe_entry() -> dict[str, object]:
     return _entry("probe tool", {}, kind="python", handler="mcp_siebel.handlers.probe:probe")
 
 
+_FILLER = "calculate_date"
+
+
 def _v1_spec(path) -> None:
     _write_spec(
         path,
-        {"authenticate": _bundled_tools()["authenticate"], "probe": _probe_entry()},
+        {_FILLER: _bundled_tools()[_FILLER], "probe": _probe_entry()},
         {"Probe": ["a"]},
     )
 
@@ -52,7 +55,7 @@ def _v1_spec(path) -> None:
 def _v2_spec(path) -> None:
     # v2 drops "probe" and changes preferred_fields — a call to "probe" must
     # then be "Unknown tool", never the v2 marker.
-    _write_spec(path, {"authenticate": _bundled_tools()["authenticate"]}, {"Probe": ["b"]})
+    _write_spec(path, {_FILLER: _bundled_tools()[_FILLER]}, {"Probe": ["b"]})
 
 
 def _registry(path) -> ToolRegistry:
@@ -75,7 +78,6 @@ def test_snapshot_holds_consistent_view_and_versions(tmp_path) -> None:
     assert isinstance(snap, ToolSnapshot)
     assert "probe" in snap.tools
     assert snap.preferred_fields == {"Probe": ["a"]}
-    assert snap.session_tool_name == "authenticate"
     assert snap.spec_version == 1
     assert isinstance(snap.content_hash, str) and snap.content_hash
 
@@ -149,7 +151,7 @@ def test_change_hook_fires_only_on_real_change(tmp_path) -> None:
     reg.reload()
     assert fired == [2]
     assert reg._snapshot.spec_version == 2
-    assert "authenticate" in reg._snapshot.tools
+    assert _FILLER in reg._snapshot.tools
 
     # Another real change -> fires again.
     _v1_spec(spec)
@@ -227,40 +229,16 @@ def _result_text(result: dict[str, object]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Auth message built from session_tool_name (no hard-coded tool name)
+# Auth message is name-free (no session tool to name)
 # ---------------------------------------------------------------------------
 
 
-def test_auth_message_uses_session_tool_name(tmp_path) -> None:
-    spec = tmp_path / "spec.json"
-    _v1_spec(spec)
-    reg = _registry(spec)
-
-    # With the bundled session tool named "authenticate", the message is
-    # byte-identical to the historical hard-coded one.
-    ctx = ToolContext(settings=reg.settings, session=None, session_tool_name="authenticate")
-    from mcp_siebel.common import _require_auth
-
-    assert _require_auth(ctx) == {
-        "content": [{"type": "text", "text": "Not authenticated. Call the authenticate tool first."}],
-        "isError": True,
-    }
-
-    # Renaming the session tool changes the message — framework code holds no
-    # tool-name literal.
-    ctx2 = ToolContext(settings=reg.settings, session=None, session_tool_name="login")
-    assert "Call the login tool first." in _result_text(_require_auth(ctx2))
-
-
-def test_call_injects_session_tool_name_into_context() -> None:
-    """registry.call builds the ToolContext with the snapshot's session tool
-    name, so a not-authenticated call surfaces it without hard-coding. Uses the
-    bundled spec (session tool "authenticate") -> byte-identical message."""
+def test_call_without_session_returns_name_free_auth_message() -> None:
+    """registry.call passes the session through; a call with valid args and no
+    session surfaces the name-free not-authenticated message (no tool
+    establishes a session, so the hint names no tool). Args must be
+    schema-valid so registry-level argument validation lets the call reach the
+    handler's auth gate."""
     reg = ToolRegistry(AppSettings())
-    # query_data's executor calls _require_auth(ctx) before touching Siebel, so a
-    # call with valid args and no session returns the not-authenticated message
-    # built from the session-tool name injected by registry.call. (Args must be
-    # schema-valid so registry-level argument validation lets the call reach the
-    # handler's auth gate.)
     result = _run_call(reg, "query_data", {"business_object": "Account"})
-    assert _result_text(result) == "Not authenticated. Call the authenticate tool first."
+    assert _result_text(result) == "No Siebel session for this connection."

@@ -5,11 +5,6 @@
   "description": "The consolidated configuration file (SIEBEL_CONFIG / --config). Flat keys are AppSettings field names; the auth section selects the Siebel-side auth mode. Secrets never live in this file (api_token, brave_search_api_key and the OAuth client secret come from environment variables; the file names the variable). Keys starting with _ or $ are comments. Read once at startup, never hot-reloaded.",
   "type": "object",
   "properties": {
-    "mcp_mode": {
-      "default": "standalone",
-      "title": "Mcp Mode",
-      "type": "string"
-    },
     "base_url": {
       "default": "",
       "title": "Base Url",
@@ -25,11 +20,6 @@
       "title": "Scheme",
       "type": "string"
     },
-    "sso_header": {
-      "default": "SBL_USER",
-      "title": "Sso Header",
-      "type": "string"
-    },
     "language_code": {
       "default": "ENU",
       "title": "Language Code",
@@ -43,16 +33,6 @@
     "ca_bundle": {
       "default": "",
       "title": "Ca Bundle",
-      "type": "string"
-    },
-    "probe_business_object": {
-      "default": "Account",
-      "title": "Probe Business Object",
-      "type": "string"
-    },
-    "probe_business_component": {
-      "default": "Account",
-      "title": "Probe Business Component",
       "type": "string"
     },
     "default_page_size": {

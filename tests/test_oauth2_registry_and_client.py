@@ -19,9 +19,7 @@ from typing import Any
 import httpx
 import pytest
 
-from mcp_siebel.config import AppSettings
 from mcp_siebel.siebel_client import SiebelClient, SiebelError
-from mcp_siebel.tools import ToolRegistry
 
 pytestmark = pytest.mark.asyncio
 
@@ -33,70 +31,10 @@ SIEBEL_BASE = "https://siebel.test.example/siebel/v1.0"
 
 
 # --------------------------------------------------------------------------- #
-# Registry: oauth2 mode rules
+# (The old oauth2 registry section — forced-empty session tool schema — died with
+# the session tool; establishes_session and credential-property rejections are
+# covered in test_implicit_sessions.py and test_tool_specs.py.)
 # --------------------------------------------------------------------------- #
-
-
-def _oauth2_registry(tmp_path, session_tool: dict | None = None) -> ToolRegistry:
-    if session_tool is not None:
-        spec = {
-            "tools": {
-                "authenticate": {
-                    "description": "session tool",
-                    "kind": "python",
-                    "enabled": True,
-                    "establishes_session": True,
-                    "handler": "mcp_siebel.handlers.auth:_authenticate",
-                    **session_tool,
-                }
-            }
-        }
-        path = tmp_path / "spec.json"
-        path.write_text(json.dumps(spec))
-        return ToolRegistry(AppSettings(_env_file=None, tools_spec_path=str(path)), auth_mode="oauth2")
-    return ToolRegistry(AppSettings(_env_file=None), auth_mode="oauth2")
-
-
-def test_oauth2_mode_forces_empty_session_schema() -> None:
-    registry = ToolRegistry(AppSettings(_env_file=None), auth_mode="oauth2")
-    tools = registry.list_tools()
-    session_tool = next(t for t in tools if t["name"] == registry.session_tool_name)
-    assert session_tool["input_schema"]["properties"] == {}
-    assert session_tool["input_schema"]["additionalProperties"] is False
-
-
-async def test_oauth2_mode_session_tool_arguments_rejected() -> None:
-    registry = ToolRegistry(AppSettings(_env_file=None), auth_mode="oauth2")
-    result = await registry.call(
-        registry.session_tool_name, {"username": "someone", "password": "x"}, None
-    )
-    assert result.get("isError") is True
-    assert "Invalid arguments" in result["content"][0]["text"]
-
-
-def test_oauth2_mode_operator_spec_cannot_weaken_session_tool(tmp_path) -> None:
-    """An operator spec that (re-)adds identity properties to the session tool
-    loads — with the schema forced empty anyway (hot-reload included)."""
-    registry = _oauth2_registry(
-        tmp_path,
-        session_tool={
-            "input_schema": {
-                "type": "object",
-                "properties": {"username": {"type": "string"}},
-                "required": ["username"],
-            }
-        },
-    )
-    tools = registry.list_tools()
-    session_tool = next(t for t in tools if t["name"] == registry.session_tool_name)
-    assert session_tool["input_schema"]["properties"] == {}
-
-
-def test_sso_mode_keeps_session_tool_schema() -> None:
-    registry = ToolRegistry(AppSettings(_env_file=None))
-    tools = registry.list_tools()
-    session_tool = next(t for t in tools if t["name"] == registry.session_tool_name)
-    assert "username" in session_tool["input_schema"]["properties"]
 
 
 # --------------------------------------------------------------------------- #

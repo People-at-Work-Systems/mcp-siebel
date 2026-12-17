@@ -630,7 +630,7 @@ async def test_upsert_unauthenticated_returns_error(tmp_path) -> None:
     )
     resp = await reg.call("acct_create", {"data": {"Name": "x"}}, _no_client_session())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 # ---------------------------------------------------------------------------
@@ -739,7 +739,7 @@ async def test_delete_unauthenticated_returns_error(tmp_path) -> None:
     )
     resp = await reg.call("acct_delete", {"id": "1"}, _no_client_session())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 def test_delete_tool_gated_by_enabled_flag(tmp_path) -> None:

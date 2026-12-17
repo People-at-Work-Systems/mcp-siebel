@@ -102,7 +102,7 @@ async def test_list_business_objects_unauthenticated() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("list_business_objects", {}, _unauth_session())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 # --- describe_business_object (prose) --------------------------------------
@@ -169,7 +169,7 @@ async def test_describe_business_object_unauthenticated() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_business_object", {"business_object": "Account"}, _unauth_session())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 # --- describe_business_object_json -----------------------------------------
@@ -287,7 +287,7 @@ async def test_describe_repository_unauthenticated() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_repository", {"business_object": "Account"}, _unauth_session())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."
 
 
 # --- describe_repository_json ----------------------------------------------
