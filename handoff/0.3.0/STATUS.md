@@ -1,0 +1,18 @@
+# Release 0.3.0 — status
+
+One row per work package (PLAN.md section 13), updated at the end of every
+session. Statuses: `open`, `in progress`, `done`, `split` (with a row per
+part).
+
+| WP | Title | Status | Commits | Date | Handoff |
+|---|---|---|---|---|---|
+| WP0 | Prerequisites on main, branch, handoff files | done | `efb091b` (fast-forwarded into `main`), `74a8da3` (`main`), `chore(handoff): WP0 handoff` (this commit, on the branch) | 2026-12-17 | `WP0-handoff.md` |
+| WP1 | Skeleton: `harness/` layout, backend package with config and health, frontend skeleton with i18n and Tailwind, Makefile targets, separation tests | open | | | |
+| WP2 | Container stack: Traefik (mkcert + ACME), Keycloak + Postgres + setup, example realm and partial-import file, mcp-siebel image/config, Siebel mock moved and extended, `dev/edge-sandbox` removed | open | | | |
+| WP3 | BFF authentication and session store | open | | | |
+| WP4 | MCP client, LLM providers, agent loop, streaming API, conversation storage | open | | | |
+| WP5 | Chat UI: streaming, Markdown tables, tool cards, confirmation dialog, conversation list, EN/DE | open | | | |
+| WP6 | Guardrails: prompt, role policy, topic filter, limits, audit log + admin view | open | | | |
+| WP7 | Customer IdP: `customer-idp` profile, `docs/keycloak-integration.md` completed, `docs/harness/deploy-poc.md` | open | | | |
+| WP8 | Evaluation tooling ported; E2E workflow and runner doc | open | | | |
+| WP9 | Docs and release prep; final report | open | | | |
