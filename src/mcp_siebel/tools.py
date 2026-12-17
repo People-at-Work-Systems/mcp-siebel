@@ -459,12 +459,33 @@ _CREDENTIAL_PROPERTY_NAMES = frozenset(
 )
 
 
-def _credential_property(schema: dict[str, Any]) -> str | None:
-    """The first property of the resolved schema whose name looks like a
-    credential or a session id (case-insensitive), or None."""
-    for prop in schema.get("properties", {}):
-        if str(prop).lower() in _CREDENTIAL_PROPERTY_NAMES:
-            return str(prop)
+def _credential_property(schema: dict[str, Any], _depth: int = 0) -> str | None:
+    """The first property anywhere in the resolved schema — top-level or nested
+    in object/array sub-schemas — whose name looks like a credential or a
+    session id (case-insensitive), or None. Nested: a credential argument
+    hidden one level down is still a credential argument."""
+    if _depth > 100:  # pathological depth, not a crash
+        return None
+    props = schema.get("properties")
+    if isinstance(props, dict):
+        for name, sub in props.items():
+            if str(name).lower() in _CREDENTIAL_PROPERTY_NAMES:
+                return str(name)
+            if isinstance(sub, dict):
+                found = _credential_property(sub, _depth + 1)
+                if found is not None:
+                    return found
+    if isinstance(schema.get("items"), dict):
+        found = _credential_property(schema["items"], _depth + 1)
+        if found is not None:
+            return found
+    pattern = schema.get("patternProperties")
+    if isinstance(pattern, dict):
+        for sub in pattern.values():
+            if isinstance(sub, dict):
+                found = _credential_property(sub, _depth + 1)
+                if found is not None:
+                    return found
     return None
 
 

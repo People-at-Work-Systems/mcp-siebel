@@ -22,7 +22,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from .siebel_client import SiebelError, SiebelRecord
+from .siebel_client import SiebelError, SiebelRecord, _redact_body
 
 if TYPE_CHECKING:
     # Framework type referenced only in annotations; importing it at runtime
@@ -62,7 +62,9 @@ def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
             "Siebel error in tool %s: HTTP %s — %s",
             tool_name,
             exc.status_code,
-            exc.response_body[:500] if exc.response_body else "(no body)",
+            # Redacted and truncated, like the client's own log sites: no
+            # token/credential material reaches the log.
+            _redact_body(exc.response_body) if exc.response_body else "(no body)",
         )
         if exc.status_code == 401:
             return _error("The Siebel session has expired. Refresh the page or log in again.")

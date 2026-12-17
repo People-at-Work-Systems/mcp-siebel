@@ -120,6 +120,14 @@ def test_credential_property_via_ref_is_a_load_error(tmp_path) -> None:
         ToolRegistry(settings)
 
 
+def test_credential_property_nested_is_a_load_error(tmp_path) -> None:
+    """The rule walks nested object properties: a credential argument hidden
+    one level down (``filter.password``) is caught, not just top-level ones."""
+    entry = _entry({"filter": {"type": "object", "properties": {"password": {"type": "string"}}}})
+    with pytest.raises(_SpecError, match="password"):
+        _spec_with_extra_tool(tmp_path, entry)
+
+
 def test_require_auth_names_no_tool() -> None:
     """Without a session the framework's auth error is name-free and names no
     session tool."""

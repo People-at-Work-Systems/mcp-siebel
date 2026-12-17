@@ -188,7 +188,6 @@ async def _list_tools(
     broadcaster.add(getattr(ctx, "session", None))  # capture for tools/list_changed
     return ListToolsResult(
         tools=[
-            # Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"])
             Tool(
                 name=t["name"],
                 description=t["description"],
