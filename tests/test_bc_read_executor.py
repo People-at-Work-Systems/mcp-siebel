@@ -20,6 +20,10 @@ from mcp_siebel.config import AppSettings
 from mcp_siebel.siebel_client import SiebelBCDescriptor, SiebelError, SiebelFieldDescriptor, SiebelQueryResult
 from mcp_siebel.tools import SessionContext, ToolRegistry, _SpecError
 
+_BO_NOT_FOUND_TEXT = (
+    'Business Object "Nope" not found or not REST-enabled. List the available Business Objects to see the options.'
+)
+
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
 _BROKEN_FIELD_ERROR = SiebelError("Siebel API returned 500", 500, '{"ERROR":"SBL-DAT-00398"}')
 
@@ -394,8 +398,8 @@ async def test_bc_read_single_bo_not_found(tmp_path) -> None:
         {"x": _bcr(mode="single", render="record_prose", props=_BO_ID_PROPS, required=_BO_ID_REQ)},
     )
     resp = await reg.call("x", {"business_object": "Nope", "id": "1"}, _session(client, resolve=None))
-    assert resp.get("isError") is not True
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp.get("isError") is True
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.get_record.assert_not_awaited()
 
 
@@ -479,8 +483,8 @@ async def test_bc_read_with_children_bo_not_found(tmp_path) -> None:
         },
     )
     resp = await reg.call("x", {"business_object": "Nope", "id": "1"}, _session(client, resolve=None))
-    assert resp.get("isError") is not True
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp.get("isError") is True
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.get_record_with_children.assert_not_awaited()
 
 

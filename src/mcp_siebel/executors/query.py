@@ -20,16 +20,16 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from ..common import (
+    _business_object_not_found,
     _empty_result,
     _error,
     _error_result,
     _require_auth,
     _resolve_bo_bc,
     _result_dict,
-    _text,
     _validate_fields_arg,
 )
-from ..kinds import _KindSpec, _SpecError
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
 from ._validation import validate_bind_and_required
@@ -243,7 +243,8 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        return _text(f'Business Object "{effective["business_object"]}" not found.')
+        # return _text(f'Business Object "{effective["business_object"]}" not found.')
+        return _business_object_not_found(effective["business_object"])
     bad_fields = _validate_fields_arg(effective.get("fields"))
     if bad_fields:
         return _error(bad_fields)
@@ -264,7 +265,8 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
         page_size = 1
         offset = 0
     else:
-        page_size = int(effective.get("page_size") or 20)
+        # page_size = int(effective.get("page_size") or 20)
+        page_size = int(effective.get("page_size") or ctx.settings.default_page_size)
         offset = int(effective.get("offset") or 0)
     fields = effective.get("fields")
     sort_spec = effective.get("sort_spec")
@@ -299,7 +301,7 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
             # The empty result must reflect the page_size/offset actually used
             # (the count path forces page_size=1); _empty_result reads them
             # from its arg, so override with the computed values.
-            empty = _empty_result(effective)
+            empty = _empty_result(effective, ctx.settings.default_page_size)
             empty["pageSize"] = page_size
             empty["offset"] = offset
             return RENDERERS[render](empty)
@@ -348,4 +350,5 @@ BC_QUERY_KIND: _KindSpec = _KindSpec(
     required_options=_BC_QUERY_REQUIRED_OPTIONS,
     validate=_validate_bc_query,
     assemble=_assemble_bc_query,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

@@ -41,7 +41,7 @@ from jsonschema import Draft202012Validator
 
 from .common import _error, _error_result, _format_arg_errors
 from .config import AppSettings
-from .kinds import _COMMON_FIELDS, _KindSpec, _SpecError
+from .kinds import _COMMON_FIELDS, _KindSpec, _SpecError, _validate_annotations
 
 if TYPE_CHECKING:
     # Annotation-only (stringified via ``from __future__ import annotations``):
@@ -118,7 +118,7 @@ class ToolSpec:
     handler: ToolHandler
     # The single on/off switch for a tool. ``False`` hides it from
     # ``list_tools()`` and refuses it in ``call()``. The bundled spec sets
-    # ``enabled: false`` on its 7 write/delete/external tools so the server is
+    # ``enabled: false`` on its write/delete/external tools so the server is
     # read-only by default; a deployer flips ``enabled: true`` on an entry in
     # an override spec (``SIEBEL_TOOLS_SPEC_PATH``) to turn a tool on — no env
     # var. Authored in the spec, not hard-coded here.
@@ -136,6 +136,10 @@ class ToolSpec:
     # kinds other than python (the option is rejected there) and for entries
     # without a block.
     options: dict[str, Any] = field(default_factory=dict)
+    # MCP tool annotations (wire names: readOnlyHint, destructiveHint, ...):
+    # the kind's defaults with the entry's own ``annotations`` merged on top.
+    # Sent to clients in tools/list. Empty when neither sets any.
+    annotations: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -319,6 +323,10 @@ def _valid_spec_entry(entry: Any) -> str | None:
         return "'enabled' must be a boolean"
     if "establishes_session" in entry and not isinstance(entry["establishes_session"], bool):
         return "'establishes_session' must be a boolean"
+    if "annotations" in entry:
+        reason = _validate_annotations(entry["annotations"])
+        if reason is not None:
+            return reason
     return None
 
 
@@ -408,6 +416,14 @@ def _assemble_python(entry: dict[str, Any], name: str) -> ToolHandler:
         except (ValueError, TypeError) as exc:
             raise _SpecError(f"invalid options for {name!r}: {exc}") from exc
     return handler
+
+
+# Description of the session tool in oauth2 mode (see _load_valid_tools).
+_OAUTH2_SESSION_TOOL_DESCRIPTION = (
+    "Report which Siebel user this connection is signed in as. Sign-in is handled by the "
+    "client's OAuth login, so no call is needed before other tools. Call it only when the "
+    "user asks who they are signed in as."
+)
 
 
 _KINDS: dict[str, _KindSpec] = {
@@ -636,6 +652,7 @@ class ToolRegistry:
                 enabled=bool(entry["enabled"]),
                 establishes_session=bool(entry.get("establishes_session", False)),
                 options=deepcopy(entry.get("options") or {}),
+                annotations={**kind_spec.default_annotations, **(entry.get("annotations") or {})},
             )
         # Exactly one entry establishes a session; it must be enabled. The
         # transports read its name from session_tool_name, so this invariant is
@@ -655,6 +672,12 @@ class ToolRegistry:
             # Forced here, after all spec validation, so no spec (bundled or
             # operator-supplied) can weaken it on load or hot-reload.
             session_spec.input_schema = {"type": "object", "properties": {}, "additionalProperties": False}
+            # The spec's description is written for the session-id flow ("call
+            # this before any other tool, pass the session_id on"). Under
+            # oauth2 that makes the model call it first in every conversation
+            # and after every error, for nothing. Forced like the schema, and
+            # name-free so this module stays free of tool names.
+            session_spec.description = _OAUTH2_SESSION_TOOL_DESCRIPTION
         return built, preferred_fields, session_name
 
     def _exposed_tools(self, built: dict[str, ToolSpec]) -> list[dict[str, Any]]:
@@ -662,8 +685,20 @@ class ToolRegistry:
         (``enabled: false``) tools dropped. Computed at snapshot build time so
         ``list_tools()`` is a single reference read and the content hash
         reflects exactly what is exposed."""
+        # return [
+        #     {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+        #     for tool in built.values()
+        #     if tool.enabled
+        # ]
+        # Annotations are part of what clients see, so they are in the exposed
+        # dict (and therefore in the content hash): a changed hint is a change.
         return [
-            {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema,
+                "annotations": dict(tool.annotations),
+            }
             for tool in built.values()
             if tool.enabled
         ]

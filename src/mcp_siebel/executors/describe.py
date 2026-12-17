@@ -27,8 +27,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..common import _error, _error_result, _require_auth, _text
-from ..kinds import _KindSpec, _SpecError
+from ..common import _business_object_not_found, _error_result, _require_auth
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
 from ._validation import validate_bind_and_required
@@ -135,8 +135,10 @@ async def execute_bc_describe(args: dict[str, Any], ctx: ToolContext, options: d
     if not resolved:
         # The prose variants return _text (informational); the JSON variants
         # return _error (so a programmatic caller can branch on isError).
-        msg = _BO_NOT_FOUND.format(bo=raw_bo)
-        return _error(msg) if options["json_output"] else _text(msg)
+        # msg = _BO_NOT_FOUND.format(bo=raw_bo)
+        # return _error(msg) if options["json_output"] else _text(msg)
+        # Both variants now return an error result (CR-9).
+        return _business_object_not_found(raw_bo)
 
     if source == "bc_descriptor":
         own_bo, outcome = await _descriptor_with_fallback(auth, resolved, bc)
@@ -147,7 +149,14 @@ async def execute_bc_describe(args: dict[str, Any], ctx: ToolContext, options: d
         )
 
     # repository
-    fields = await auth.client.describe_repository_bc(resolved, bc)
+    # fields = await auth.client.describe_repository_bc(resolved, bc)
+    # A Siebel error on every repository path is reported as an error result,
+    # not rendered as "no repository metadata found".
+    field_names = effective.get("field_names") or None
+    try:
+        fields = await auth.client.describe_repository_bc(resolved, bc, field_names)
+    except SiebelError as exc:
+        return _error_result(exc)
     return RENDERERS[render]({"business_object": resolved, "business_component": bc, "fields": fields})
 
 
@@ -172,4 +181,5 @@ DESCRIBE_KIND: _KindSpec = _KindSpec(
     required_options=_DESCRIBE_REQUIRED_OPTIONS,
     validate=_validate_bc_describe,
     assemble=_assemble_bc_describe,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

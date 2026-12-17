@@ -217,10 +217,16 @@ def _repository_prose(ctx: dict[str, Any]) -> dict[str, Any]:
     'no repository metadata' line when the field list is empty."""
     bo, bc, fields = ctx["business_object"], ctx["business_component"], ctx["fields"]
     if not fields:
+        # return _text(
+        #     f"No repository metadata found for {bo}/{bc}. "
+        #     "The workspace metadata API may not be accessible. "
+        #     "Use describe_business_object for the REST field list instead."
+        # )
+        # An unreachable repository is now an error result (see
+        # describe_repository_bc); an empty list only means nothing matched.
         return _text(
-            f"No repository metadata found for {bo}/{bc}. "
-            "The workspace metadata API may not be accessible. "
-            "Use describe_business_object for the REST field list instead."
+            f"No repository fields found for {bo}/{bc}. "
+            "Check the field names, or use describe_business_object for the REST field list."
         )
     lines = [f"Repository metadata: {bo} / {bc}", f"Total fields: {len(fields)}", ""]
     for f in sorted(fields, key=lambda x: str(x.get("Name", ""))):
@@ -246,6 +252,9 @@ def _repository_prose(ctx: dict[str, Any]) -> dict[str, Any]:
             detail_parts.append(", ".join(flags))
         if lov:
             detail_parts.append(f"LOV={lov}")
+        elif f.get("PickList"):
+            # A pick list without an LOV type is backed by a business component.
+            detail_parts.append(f"PickList={f['PickList']}")
         if join:
             detail_parts.append(f"Join={join}")
         if pre:
@@ -271,6 +280,7 @@ def _repository_json(ctx: dict[str, Any]) -> dict[str, Any]:
                     "name": f.get("Name", ""),
                     "type": f.get("Type", ""),
                     "lov_type": f.get("LOVType") or f.get("LOV Type") or "",
+                    "pick_list": f.get("PickList") or "",
                     "required": str(f.get("Required", "")).upper() in ("Y", "TRUE", "1"),
                     "read_only": str(f.get("ReadOnly", "")).upper() in ("Y", "TRUE", "1"),
                     "calculated": str(f.get("Calculated", "")).upper() in ("Y", "TRUE", "1"),

@@ -63,7 +63,23 @@ credentials cannot help.
 """
 
 
-def load_instructions(session_tool_name: str, auth_mode: str = "sso_header") -> str:
+_READ_ONLY_INSTRUCTIONS = """\
+## Read-only connection
+
+This connection can only read Siebel data. It cannot create, update or delete
+records. If the user asks for such a change, say that it is not possible through
+this connection. Do not offer to make the change and do not ask for confirmation.
+"""
+
+
+def tools_are_read_only(exposed_tools: list[dict]) -> bool:
+    """True when every exposed tool says ``readOnlyHint: true``. A tool with no
+    hint counts as a possible write, so the read-only text is never claimed
+    for a set the server cannot vouch for."""
+    return all((t.get("annotations") or {}).get("readOnlyHint") is True for t in exposed_tools)
+
+
+def load_instructions(session_tool_name: str, auth_mode: str = "sso_header", read_only: bool = False) -> str:
     """Load the Siebel system prompt for the MCP ``Server(instructions=…)`` arg.
 
     ``session_tool_name`` is the spec's session-establishment tool
@@ -72,6 +88,11 @@ def load_instructions(session_tool_name: str, auth_mode: str = "sso_header") -> 
     the already-signed-in text for ``oauth2`` (no credentials, no session id).
     The protection itself never hangs on the prompt — it lives in the
     transports and the auth config.
+
+    ``read_only`` (from ``tools_are_read_only``) appends a section telling the
+    model that writes are not possible, so it does not offer them. Computed
+    once at startup like the rest of the instructions: a hot-reloaded spec that
+    enables a write tool takes effect in the text only after a restart.
     """
     override = os.environ.get("SIEBEL_SYSTEM_PROMPT_PATH")
     if override:
@@ -96,4 +117,6 @@ def load_instructions(session_tool_name: str, auth_mode: str = "sso_header") -> 
         _oauth2_instructions(session_tool_name) if auth_mode == "oauth2" else _auth_instructions(session_tool_name)
     ).strip()
     text = text.replace(_BUNDLED_AUTH_ANCHOR, replacement)
+    if read_only:
+        text = text.rstrip() + "\n\n" + _READ_ONLY_INSTRUCTIONS
     return text

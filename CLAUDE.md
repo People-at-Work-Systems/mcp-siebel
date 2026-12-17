@@ -56,8 +56,9 @@ src/mcp_siebel/
     tool_specs.schema.json  JSON Schema for editor validation (authoring aid)
     auth_config.schema.json JSON Schema of the auth config (generated from the model)
   prompts/siebel-system.md  the bundled system prompt (mode-dependent auth section)
-tests/                 ~520 tests, mocked HTTP (no live Siebel needed)
-docs/                  tool-specs.md, auth-config.md, deployment-edge.md,
+tests/                 mocked HTTP (no live Siebel needed); fixtures/siebel_26x holds recorded Siebel responses
+docs/                  tool-specs.md, auth-config.md, configuration.md,
+                      deployment-edge.md, tool-verification.md, windows-service.md,
                       mcp-clients.md, examples/, reviews/, specs/
 dev/edge-sandbox/      local docker-compose edge sandbox (Keycloak placeholder,
                       Siebel mock) — a test/dev aid, never in the wheel
@@ -75,9 +76,9 @@ under a lock. `list_tools()` and `call()` read that reference exactly once per
 request, so a request never mixes data from two spec versions.
 
 **Per-tool `enabled` is mandatory** (fail-closed — no silent default). The
-bundled spec sets `enabled: false` on its 9 opt-out tools — the 8
-write/delete/external tools plus the opt-in read tool
-`get_employee_responsibilities` — and `enabled: true` on the other 21.
+bundled spec sets `enabled: false` on the write/delete/external tools and on
+`get_employee_responsibilities` (read-only by default) and `enabled: true` on
+the rest. `tests/test_tool_annotations.py` holds the per-tool list.
 
 **Argument validation at call time.** `call()` hot-reloads, then validates
 `arguments` against the tool's resolved `input_schema` (a `Draft202012Validator`
@@ -170,13 +171,13 @@ token is set.
   required (no default).
 - **`tests/test_tool_specs.py`** — every bundled entry declares a known kind
   with valid options, resolves a real handler (for `python`), and carries an
-  explicit `enabled`; all 30 load.
+  explicit `enabled`; every bundled entry loads.
 
 ## Running things
 
 ```bash
 uv sync --extra dev          # install runtime + dev/http extras
-uv run python -m pytest -q   # full suite (~520 tests, mocked HTTP — no live Siebel)
+uv run python -m pytest -q   # full suite (mocked HTTP — no live Siebel)
 uv run ruff check src tests
 uv run mypy src              # src only; tests carry pre-existing annotation debt
 ```

@@ -20,6 +20,10 @@ from mcp_siebel.config import AppSettings
 from mcp_siebel.siebel_client import SiebelError
 from mcp_siebel.tools import SessionContext, ToolRegistry, _SpecError
 
+_BO_NOT_FOUND_TEXT = (
+    'Business Object "Nope" not found or not REST-enabled. List the available Business Objects to see the options.'
+)
+
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
 
 
@@ -584,7 +588,7 @@ async def test_upsert_bo_not_found(tmp_path) -> None:
     cache.resolve_business_object = AsyncMock(return_value=None)
     session = SessionContext(session_id="s1", username="t", client=client, cache=cache)
     resp = await reg.call("acct_create", {"data": {"Name": "x"}}, session)
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.create_record.assert_not_called()
 
 
@@ -717,7 +721,7 @@ async def test_delete_bo_not_found(tmp_path) -> None:
     cache.resolve_business_object = AsyncMock(return_value=None)
     session = SessionContext(session_id="s1", username="t", client=client, cache=cache)
     resp = await reg.call("acct_delete", {"id": "1-DEL"}, session)
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.delete_record.assert_not_called()
 
 

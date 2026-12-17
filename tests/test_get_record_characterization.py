@@ -27,6 +27,10 @@ from mcp_siebel.siebel_client import (
 )
 from mcp_siebel.tools import SessionContext, ToolRegistry
 
+_BO_NOT_FOUND_TEXT = (
+    'Business Object "Nope" not found or not REST-enabled. List the available Business Objects to see the options.'
+)
+
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
 
 # A 500 that get_record rethrows (not a 404) so the scoped-query fallback runs.
@@ -261,8 +265,8 @@ async def test_get_record_bo_not_found() -> None:
     client.get_record = AsyncMock()
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("get_record", {"business_object": "Nope", "id": "1"}, _session(client, resolve=None))
-    assert resp.get("isError") is not True
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp.get("isError") is True
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.get_record.assert_not_awaited()
 
 
@@ -315,8 +319,8 @@ async def test_get_record_with_children_bo_not_found() -> None:
     resp = await reg.call(
         "get_record_with_children", {"business_object": "Nope", "id": "1"}, _session(client, resolve=None)
     )
-    assert resp.get("isError") is not True
-    assert resp["content"][0]["text"] == 'Business Object "Nope" not found.'
+    assert resp.get("isError") is True
+    assert resp["content"][0]["text"] == _BO_NOT_FOUND_TEXT
     client.get_record_with_children.assert_not_awaited()
 
 

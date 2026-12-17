@@ -33,12 +33,13 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 
 from .auth_config import AuthConfigError, load_auth_config
 from .config import load_settings
 from .notifications import McpSessionBroadcaster, make_spec_changed_hook
-from .system_prompt import load_instructions
+from .system_prompt import load_instructions, tools_are_read_only
 from .tools import SessionStore, ToolRegistry
 from .watcher import ToolSpecWatcher
 
@@ -56,7 +57,8 @@ _session_tool = registry.session_tool_name
 # handshake. Loaded once at import (not hot-reloaded — a change needs a
 # restart, unlike SIEBEL_TOOLS_SPEC_PATH). See system_prompt.py for the override
 # semantics (SIEBEL_SYSTEM_PROMPT_PATH) and the missing-file fallback.
-_INSTRUCTIONS = load_instructions(_session_tool)
+# _INSTRUCTIONS = load_instructions(_session_tool)
+_INSTRUCTIONS = load_instructions(_session_tool, read_only=tools_are_read_only(registry.list_tools()))
 
 # Injected onto every non-session tool's schema at list time. The spec JSON is
 # the source of truth for each tool's own schema (types included); session_id is
@@ -87,7 +89,9 @@ async def _list_tools(
         if t["name"] != session_tool:
             props["session_id"] = _SESSION_ID_PROP
         schema["properties"] = props
-        tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema))
+        # tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema))
+        annotations = ToolAnnotations.model_validate(t["annotations"]) if t.get("annotations") else None
+        tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema, annotations=annotations))
     return ListToolsResult(tools=tools)
 
 

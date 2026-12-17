@@ -124,7 +124,8 @@ the server checks it itself and obtains a per-user Siebel token (token exchange
 or forward), and every downstream Siebel call runs with that person's
 visibility and permissions. Configure it with a JSON auth file — see
 [`docs/auth-config.md`](docs/auth-config.md) and
-[`docs/deployment-edge.md`](docs/deployment-edge.md).
+[`docs/deployment-edge.md`](docs/deployment-edge.md). On Windows, run the HTTP
+server as a service: [`docs/windows-service.md`](docs/windows-service.md).
 
 Without an auth config the 0.2.2 behaviour stays: in `sso_header` mode the
 first tool to call is `authenticate` with the user's Siebel username and
@@ -169,9 +170,14 @@ route needs the verified bearer token; `MCP_API_TOKEN` alone grants nothing.
 
 ## Configuration
 
-All config is environment-variable driven (`SIEBEL_` prefix; `MCP_API_TOKEN`
-guards the HTTP server if set). [`.env.example`](.env.example) is the canonical
-list with a per-variable comment; the tables below are the complete reference.
+Config comes from environment variables (`SIEBEL_` prefix; `MCP_API_TOKEN`
+guards the HTTP server if set), a `.env` file, or a flat JSON file named by
+`SIEBEL_CONFIG` / `mcp-siebel-http --config <path>`, in that order of
+precedence. Secrets stay in the environment; the JSON file refuses them.
+[docs/configuration.md](docs/configuration.md) is the complete parameter table
+(JSON key, env var, CLI flag, default, range);
+[`server-config.example.json`](server-config.example.json) has every key at its
+default. The tables below cover the common variables.
 Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 
 ### Connection
@@ -207,6 +213,17 @@ Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 | `SIEBEL_MAX_QUEUE_DEPTH` | `50` | Max requests queued past the concurrency cap |
 | `SIEBEL_AGGREGATE_PAGE_SIZE` | `100` | Page size for the aggregate loop |
 | `SIEBEL_AGGREGATE_MAX_PAGES` | `500` | Page cap for the aggregate loop |
+| `SIEBEL_QUERY_MAX_RECORDS` | `10000` | Row ceiling for `query_all_records` |
+| `SIEBEL_REPOSITORY_WORKSPACE` | `MAIN` | Workspace `describe_repository` reads |
+| `SIEBEL_WEEK_START` | `monday` | First day of the week for `calculate_date` (`monday` or `sunday`) |
+
+### HTTP listener (`mcp-siebel-http`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SIEBEL_HTTP_HOST` | `0.0.0.0` | Bind address (CLI `--host`). Behind an edge, bind to the interface only the edge reaches. |
+| `SIEBEL_HTTP_PORT` | `8201` | Bind port (CLI `--port`) |
+| `SIEBEL_HEALTH_DETAIL` | `private` | `private`: `/health` returns detail only to loopback or `MCP_API_TOKEN` callers, `{"status":"ok"}` to everyone else. `public`: detail for everyone. |
 
 ### Auth probe (standalone mode)
 

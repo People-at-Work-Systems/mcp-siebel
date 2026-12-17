@@ -47,6 +47,15 @@ def _error(text: str) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
+def _business_object_not_found(name: Any) -> dict[str, Any]:
+    # isError, not _text: a plain "not found" read as a successful empty answer,
+    # and the model went on to answer from a different Business Object.
+    return _error(
+        f'Business Object "{name}" not found or not REST-enabled. '
+        "List the available Business Objects to see the options."
+    )
+
+
 def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
     if isinstance(exc, SiebelError):
         log.error(
@@ -57,6 +66,25 @@ def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
         )
         if exc.status_code == 401:
             return _error("The Siebel session has expired. Refresh the page or log in again.")
+        # Errors the model can act on get a specific (still masked) text; the
+        # generic one made it give up on a call it could have corrected.
+        body = exc.response_body or ""
+        if "SBL-EAI-50297" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] This Business Object is not enabled for REST access on "
+                "this installation. Tell the user this data is not available through this connection."
+            )
+        if "SBL-DAT-00501" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] Siebel rejected the searchspec as invalid. Check it against "
+                "the query syntax reference (there is no IN, NOT IN or !=) and retry once."
+            )
+        if "SBL-DAT-00416" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] The searchspec, sort_spec or fields name a field this "
+                "Business Component does not have. Check the names against the Business Component's field list "
+                "and retry once."
+            )
     else:
         log.error("Unexpected error in tool %s: %s", tool_name, exc, exc_info=True)
     # isError (not _text) so the agent loop knows the tool call failed and can
@@ -91,13 +119,15 @@ def _result_dict(result: Any) -> dict[str, Any]:
     }
 
 
-def _empty_result(args: dict[str, Any]) -> dict[str, Any]:
+# def _empty_result(args: dict[str, Any]) -> dict[str, Any]:
+def _empty_result(args: dict[str, Any], default_page_size: int = 20) -> dict[str, Any]:
     return {
         "items": [],
         "totalCount": 0,
         "hasMore": False,
         "offset": int(args.get("offset") or 0),
-        "pageSize": int(args.get("page_size") or 20),
+        # "pageSize": int(args.get("page_size") or 20),
+        "pageSize": int(args.get("page_size") or default_page_size),
     }
 
 

@@ -141,4 +141,5 @@ def _sso_client(settings: AppSettings, username: str) -> SiebelClient:
         max_concurrent_requests=settings.max_concurrent_requests,
         verify_tls=settings.verify_tls,
         ca_bundle=settings.ca_bundle,
+        repository_workspace=settings.repository_workspace,
     )

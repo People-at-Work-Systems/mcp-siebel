@@ -30,7 +30,9 @@ from mcp_siebel.siebel_client import SiebelBCDescriptor, SiebelError, SiebelFiel
 from mcp_siebel.tools import SessionContext, ToolRegistry
 
 _MASKED = "[INTERNAL - do not display verbatim] The Siebel operation could not be completed."
-_BO_NOT_FOUND = 'Business Object "{bo}" not found. Use list_business_objects to see available options.'
+_BO_NOT_FOUND = (
+    'Business Object "{bo}" not found or not REST-enabled. List the available Business Objects to see the options.'
+)
 
 
 def _cache(
@@ -127,7 +129,7 @@ async def test_describe_business_object_bo_not_found() -> None:
     cache = _cache(resolve=None)
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_business_object", {"business_object": "Nope"}, _auth_session(cache))
-    assert resp.get("isError") is not True  # prose variant: _text, not _error
+    assert resp.get("isError") is True
     assert resp["content"][0]["text"] == _BO_NOT_FOUND.format(bo="Nope")
 
 
@@ -256,9 +258,8 @@ async def test_describe_repository_empty_fields() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_repository", {"business_object": "Account"}, _auth_session(cache, client))
     assert resp["content"][0]["text"] == (
-        "No repository metadata found for Account/Account. "
-        "The workspace metadata API may not be accessible. "
-        "Use describe_business_object for the REST field list instead."
+        "No repository fields found for Account/Account. "
+        "Check the field names, or use describe_business_object for the REST field list."
     )
 
 
@@ -267,7 +268,7 @@ async def test_describe_repository_bo_not_found() -> None:
     cache = _cache(resolve=None)
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("describe_repository", {"business_object": "Nope"}, _auth_session(cache))
-    assert resp.get("isError") is not True  # prose: _text
+    assert resp.get("isError") is True
     assert resp["content"][0]["text"] == _BO_NOT_FOUND.format(bo="Nope")
 
 
@@ -310,6 +311,7 @@ async def test_describe_repository_json() -> None:
                 "name": "Name",
                 "type": "Text",
                 "lov_type": "ACCOUNT_STATUS",
+                "pick_list": "",
                 "required": True,
                 "read_only": False,
                 "calculated": False,
@@ -319,6 +321,7 @@ async def test_describe_repository_json() -> None:
                 "name": "Status",
                 "type": "Text",
                 "lov_type": "",
+                "pick_list": "",
                 "required": False,
                 "read_only": False,
                 "calculated": False,
@@ -345,19 +348,12 @@ async def test_get_query_syntax_returns_static_text() -> None:
     reg = ToolRegistry(AppSettings())
     resp = await reg.call("get_query_syntax", {"user_question": "how?"}, _unauth_session())
     assert resp.get("isError") is not True
-    expected_lines = [
-        "Field names go in square brackets: [Status] = 'Open'.",
-        "Put string and date values in single quotes; double a single quote inside a value: "
-        "[Name] = 'O''Brien'.",
-        "Comparison operators: =, <>, <, <=, >, >=. Never use !=.",
-        "Wildcards with LIKE: * matches any characters, ? matches one character: [Name] LIKE 'Acme*'.",
-        "Case-insensitive matching: [Name] ~LIKE 'acme*'.",
-        "Empty values: [Field] IS NULL, [Field] IS NOT NULL.",
-        "Combine conditions with AND / OR / NOT and use parentheses: "
-        "([Status] = 'Open' OR [Status] = 'Pending') AND [Priority] = 'High'.",
-        "Dates use MM/DD/YYYY: [Created] >= '01/01/2026'. Resolve relative dates with "
-        "calculate_date first; Today() and arithmetic such as Today()-30 also work.",
-        "Fields listed only by describe_repository may be used in a searchspec or sort_spec, "
-        "but not in 'fields'.",
-    ]
-    assert resp["content"][0]["text"] == "\n".join(expected_lines)
+    # The text lives in the spec; pin the rules that answers depended on (no IN,
+    # Field:desc sorting, placeholders instead of real field names).
+    text = resp["content"][0]["text"]
+    assert "There is no IN, NOT IN or != in Siebel REST" in text
+    assert "FIELD_NAME:desc" in text
+    assert "[FIELD_NAME] = \"VALUE\"" in text
+    for concrete in ("[Status]", "[Name]", "'Open'", "[Created]"):
+        assert concrete not in text
+

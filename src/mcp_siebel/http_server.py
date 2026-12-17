@@ -57,6 +57,7 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import AnyHttpUrl, BaseModel, Field
@@ -72,7 +73,7 @@ from .notifications import McpSessionBroadcaster, SseSubscribers, make_spec_chan
 from .oauth import EdgeTokenVerifier, UserTokenProvider, request_token_var
 from .schema_cache import SchemaCache
 from .siebel_client import SiebelClient
-from .system_prompt import load_instructions
+from .system_prompt import load_instructions, tools_are_read_only
 from .tools import SessionContext, SessionStore, ToolRegistry
 from .watcher import ToolSpecWatcher
 
@@ -186,7 +187,13 @@ async def _list_tools(
     broadcaster.add(getattr(ctx, "session", None))  # capture for tools/list_changed
     return ListToolsResult(
         tools=[
-            Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"])
+            # Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"])
+            Tool(
+                name=t["name"],
+                description=t["description"],
+                input_schema=t["input_schema"],
+                annotations=ToolAnnotations.model_validate(t["annotations"]) if t.get("annotations") else None,
+            )
             for t in registry.list_tools()
         ]
     )
@@ -303,6 +310,7 @@ def _ensure_session_client(session: SessionContext) -> None:
         max_concurrent_requests=settings.max_concurrent_requests,
         verify_tls=settings.verify_tls,
         ca_bundle=settings.ca_bundle,
+        repository_workspace=settings.repository_workspace,
         on_success=lambda: setattr(session, "siebel_confirmed", True),
     )
     session.cache = SchemaCache(session.client)
@@ -310,7 +318,10 @@ def _ensure_session_client(session: SessionContext) -> None:
 
 # LLM-facing server instructions, delivered in the Initialize handshake —
 # the oauth2 variant mentions no credentials and no session id.
-_INSTRUCTIONS = load_instructions(registry.session_tool_name, auth.config.mode)
+# _INSTRUCTIONS = load_instructions(registry.session_tool_name, auth.config.mode)
+_INSTRUCTIONS = load_instructions(
+    registry.session_tool_name, auth.config.mode, read_only=tools_are_read_only(registry.list_tools())
+)
 
 _mcp = Server("siebel-crm", instructions=_INSTRUCTIONS, on_list_tools=_list_tools, on_call_tool=_call_tool)
 
@@ -457,8 +468,28 @@ def _request_identity(request: Request) -> CallerIdentity | None:
 # ---------------------------------------------------------------------------
 
 
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _health_detail_allowed(request: Request) -> bool:
+    """Whether /health may show its detail (auth mode, environment, sessions,
+    spec path). /health needs no token, and behind a public edge the detail
+    tells anyone how the server is set up. ``health_detail=private`` (the
+    default) shows it only to a loopback caller or one presenting the
+    MCP_API_TOKEN; ``public`` restores the 0.2.3 behaviour."""
+    if settings.health_detail == "public":
+        return True
+    if request.client is not None and request.client.host in _LOOPBACK_HOSTS:
+        return True
+    token = settings.api_token
+    return bool(token) and request.headers.get("authorization") == f"Bearer {token}"
+
+
 @app.get("/health")
-async def health() -> dict[str, Any]:
+# async def health() -> dict[str, Any]:
+async def health(request: Request) -> dict[str, Any]:
+    if not _health_detail_allowed(request):
+        return {"status": "ok"}
     return {
         "status": "ok",
         "mode": settings.mcp_mode,

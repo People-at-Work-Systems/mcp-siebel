@@ -72,8 +72,8 @@ when `enabled: false`.
 - **Mandatory (fail-closed)** — every entry must set `enabled` explicitly. There
   is no silent default, so an entry that omits it is a **load error**, not
   silently enabled. A deployer opts in to each tool explicitly.
-- **Read-only by default** — the bundled spec sets `enabled: false` on its 8
-  write/delete/external tools and `enabled: true` on the other 21, so the server
+- **Read-only by default** — the bundled spec sets `enabled: false` on its
+  write/delete/external tools and `enabled: true` on the others, so the server
   is read-only out of the box:
 
   | Tool | Kind | Why gated |
@@ -455,7 +455,7 @@ no restart of the registry's import graph (the spec is hot-reloaded):
 1. Add an entry under `tools` with the right `kind`, the kind's required
    options, and an `input_schema`. **Set `enabled` explicitly on every entry**
    — it is mandatory (no default): `true` to expose the tool, `false` to hide
-   it; the bundled spec disables its 8 write/delete/external tools with
+   it; the bundled spec disables its write/delete/external tools with
    `enabled: false` (plus the opt-in read tool `get_employee_responsibilities`)
    and sets `enabled: true` on the rest.
 2. Save the file. The next `tools/list` serves the new tool (see
