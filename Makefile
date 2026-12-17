@@ -1,20 +1,19 @@
-# Harness targets (release 0.3.0 — PLAN.md section 8.1). The container stack
-# (certs/up/down) ships in WP2; the E2E and evaluation targets in WP5/WP8.
-# `test` runs the harness backend and frontend checks from a clean state.
+# Harness targets (release 0.3.0 — PLAN.md section 8.1). The E2E and
+# evaluation targets ship in WP5/WP8. `test` runs the harness backend and
+# frontend checks from a clean state.
+
+COMPOSE := docker compose -f harness/deploy/compose.yaml
 
 .PHONY: certs up down test e2e eval
 
 certs:
-	@echo "make certs ships in WP2 (container stack: mkcert certificates for *.localhost)"
-	@exit 1
+	bash harness/deploy/certs/scripts/certs.sh
 
 up:
-	@echo "make up ships in WP2 (container stack: traefik, keycloak, mcp-siebel, mock, harness)"
-	@exit 1
+	$(COMPOSE) --profile example-idp up -d
 
 down:
-	@echo "make down ships in WP2 (container stack)"
-	@exit 1
+	$(COMPOSE) --profile example-idp down
 
 test:
 	cd harness/backend && uv run python -m pytest -q

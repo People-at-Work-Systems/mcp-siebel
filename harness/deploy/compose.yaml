@@ -1,0 +1,136 @@
+# Harness container stack (release 0.3.0 — PLAN.md sections 6.1 and 9).
+#
+# Services here in WP2a: traefik, keycloak + its Postgres, keycloak-setup.
+# WP2b adds: mcp-siebel, siebel-mock, harness, llm-mock.
+#
+# Profiles:
+#   example-idp  the example Keycloak and its Postgres (active for the local
+#                default stack; NOT active with the `customer-idp` profile,
+#                which uses the customer's IdP from .env instead)
+#   (later: real-siebel, customer-idp, poc, test — see PLAN.md section 9)
+#
+# Run from the repository root: `make certs && make up` / `make down`.
+# The compose project directory is this file's directory, so `docker compose`
+# reads its .env from harness/deploy/.env (copy .env.example). Secrets live
+# only there — never in the repository.
+
+name: mcp-siebel-harness
+
+networks:
+  # One internal network; Traefik carries the public hostnames as network
+  # aliases so https://auth.localhost etc. resolve to Traefik *inside* the
+  # stack too — the OIDC issuer URL is identical for browsers and containers,
+  # with the same certificate (PLAN.md section 6.1).
+  stack:
+    name: mcp-siebel-harness
+
+services:
+  traefik:
+    image: traefik:v3.8.3
+    restart: unless-stopped
+    command:
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-ops@example.com}
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./certs:/certs:ro
+      - traefik-letsencrypt:/letsencrypt
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      stack:
+        aliases:
+          - chat.localhost
+          - auth.localhost
+          - mcp.localhost
+          - siebel.localhost
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak-db:
+    image: postgres:18.7
+    profiles: ["example-idp"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KC_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KC_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?KC_DB_PASSWORD must be set in .env}
+    volumes:
+      # PG 18+ layout: mount the base directory; the image picks the data
+      # subdirectory (see docker-library/postgres#37).
+      - keycloak-db:/var/lib/postgresql
+    networks: ["stack"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KC_DB_USER:-keycloak} -d ${KC_DB_NAME:-keycloak}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  keycloak:
+    # Pinned by exact tag (never `latest`); 26.2+ ships Standard Token
+    # Exchange v2 enabled by default at the server level (PLAN.md section 2).
+    image: quay.io/keycloak/keycloak:26.8.3
+    profiles: ["example-idp"]
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?KC_BOOTSTRAP_ADMIN_PASSWORD must be set in .env}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/${KC_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KC_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?KC_DB_PASSWORD must be set in .env}
+      # Canonical hostname: identical for browsers and containers (Traefik
+      # carries the alias), TLS terminates at Traefik.
+      KC_HOSTNAME: https://auth.localhost
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      # Only the example realm is imported; the other files in ./keycloak
+      # (the customer partial import, the setup script) are not realm imports.
+      - ./keycloak/realm-example.json:/opt/keycloak/data/import/realm-example.json:ro
+      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+    networks: ["stack"]
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      # KC 26 serves health on the management port (9000). The image has no
+      # curl — probe with bash's /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  keycloak-setup:
+    # One-shot: after the realm import, set the client secrets and the sample
+    # user passwords from .env (they are deliberately not in realm-example.json).
+    image: quay.io/keycloak/keycloak:26.8.3
+    profiles: ["example-idp"]
+    restart: "no"
+    entrypoint: ["/bin/bash", "/setup/setup-realm.sh"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?KC_BOOTSTRAP_ADMIN_PASSWORD must be set in .env}
+      KC_SAMPLE_PASSWORD: ${KC_SAMPLE_PASSWORD:?KC_SAMPLE_PASSWORD must be set in .env}
+      MCP_SIEBEL_CLIENT_SECRET: ${MCP_SIEBEL_CLIENT_SECRET:?MCP_SIEBEL_CLIENT_SECRET must be set in .env}
+      HARNESS_CLIENT_SECRET: ${HARNESS_CLIENT_SECRET:?HARNESS_CLIENT_SECRET must be set in .env}
+      SIEBEL_INTROSPECT_SECRET: ${SIEBEL_INTROSPECT_SECRET:?SIEBEL_INTROSPECT_SECRET must be set in .env}
+      EVAL_DIRECT_SECRET: ${EVAL_DIRECT_SECRET:?EVAL_DIRECT_SECRET must be set in .env}
+      MCP_CHATGPT_SECRET: ${MCP_CHATGPT_SECRET:?MCP_CHATGPT_SECRET must be set in .env}
+    volumes:
+      - ./keycloak:/setup:ro
+    networks: ["stack"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+volumes:
+  keycloak-db:
+  traefik-letsencrypt:

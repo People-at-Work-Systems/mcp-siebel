@@ -1,0 +1,24 @@
+# Dynamic configuration: routers and services.
+#
+# WP2a: keycloak on auth.localhost. WP2b adds the harness UI on
+# chat.localhost and mcp-siebel on mcp.localhost (only /mcp and
+# /.well-known/oauth-protected-resource* are routed there — /health, /metrics
+# and the REST routes are never published). The Siebel mock stays on the
+# internal network only.
+
+http:
+  routers:
+    keycloak:
+      rule: "Host(`auth.localhost`)"
+      entryPoints:
+        - websecure
+      service: keycloak
+      tls: true
+      middlewares:
+        - strip-identity-headers
+
+  services:
+    keycloak:
+      loadBalancer:
+        servers:
+          - url: "http://keycloak:8080"

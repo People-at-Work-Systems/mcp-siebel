@@ -1,0 +1,41 @@
+# Dynamic configuration: middlewares (PLAN.md section 6.1).
+
+http:
+  middlewares:
+    # Remove client-supplied identity headers before anything behind Traefik
+    # sees them. Only the edge may assert identity; a client sending these
+    # must not become anyone.
+    strip-identity-headers:
+      headers:
+        customRequestHeaders:
+          SBL_USER: ""
+          X-Forwarded-User: ""
+          X-Forwarded-Access-Token: ""
+          X-Auth-Request-User: ""
+          X-Auth-Request-Email: ""
+          X-Auth-Request-Groups: ""
+          X-Auth-Request-Preferred-Username: ""
+          SM_USER: ""
+          OAM_REMOTE_USER: ""
+
+    # Security headers on the harness UI (chat.<domain>).
+    security-headers:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: false
+        stsPreload: false
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: strict-origin-when-cross-origin
+        customResponseHeaders:
+          X-Powered-By: ""
+          Server: ""
+
+    # Traefik does not buffer responses by default — streaming (SSE from the
+    # harness, MCP streams) passes through unmodified. This middleware exists
+    # to make that explicit and to be the one place to flip if it ever must
+    # change; it must stay off for the chat and mcp routers.
+    no-buffer:
+      buffering:
+        maxRequestBodyBytes: 0
+        maxResponseBodyBytes: 0

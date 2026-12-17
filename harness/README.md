@@ -28,7 +28,19 @@ eval/       evaluation suites and ground-truth scripts (WP8)
 
 ## Quick start
 
-Not runnable end-to-end yet. Today:
+The example stack (WP2a): Traefik, the example Keycloak with its Postgres, and
+the one-shot realm setup. The MCP server, the Siebel mock, the harness
+container and the LLM mock follow in WP2b.
+
+```bash
+brew install mkcert                       # once; on Linux see the mkcert README
+mkcert -install                           # once, in a real terminal (trusts *.localhost in browsers)
+cp harness/deploy/.env.example harness/deploy/.env   # fill in every change-me
+make certs && make up
+curl --cacert harness/deploy/certs/rootCA.pem https://auth.localhost/realms/siebel-example
+# sign in as cable / ccheng / mnash (password from KC_SAMPLE_PASSWORD)
+make down
+```
 
 ```bash
 make test                 # harness backend + frontend checks
@@ -37,9 +49,6 @@ cd backend && uv sync --extra dev && uv run python -m pytest -q
 # frontend alone:
 cd frontend && npm install && npm run build
 ```
-
-The full stack (`make certs && make up` → https://chat.localhost) ships in
-WP2.
 
 ## Separation rules (binding)
 

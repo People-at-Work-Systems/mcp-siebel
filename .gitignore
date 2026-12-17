@@ -12,5 +12,6 @@ venv/
 .env
 uv.lock
 
-# harness deploy artifacts (WP2: mkcert output, local state)
-harness/deploy/certs/
+# harness deploy artifacts (WP2: mkcert output, local state) — the certs
+# scripts under harness/deploy/certs/scripts/ stay tracked
+harness/deploy/certs/*.pem
