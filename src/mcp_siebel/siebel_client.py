@@ -654,8 +654,6 @@ class SiebelClient:
                 items = result.get("items") if isinstance(result, dict) else None
                 if isinstance(items, list) and items:
                     return items
-            # except SiebelError:
-            #     continue
             except SiebelError as exc:
                 last_error = exc
                 continue
@@ -678,12 +676,9 @@ class SiebelClient:
                 },
             )
             return result.get("items") or []
-        # except SiebelError:
-        #     pass
         except SiebelError as exc:
             last_error = exc
 
-        # return []
         if last_error is not None:
             raise last_error
         return []
@@ -754,7 +749,6 @@ def _query_params(
     if clean_fields:
         params["fields"] = ",".join(clean_fields)
     if sort_spec:
-        # params["sortspec"] = sort_spec
         params["sortspec"] = _normalise_sort_spec(sort_spec)
     if offset:
         params["StartRowNum"] = str(offset)

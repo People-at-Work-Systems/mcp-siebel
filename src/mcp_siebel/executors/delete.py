@@ -64,7 +64,6 @@ async def execute_bc_delete(args: dict[str, Any], ctx: ToolContext, options: dic
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        # return _text(f'Business Object "{effective["business_object"]}" not found.')
         return _business_object_not_found(effective["business_object"])
     await auth.client.delete_record(resolved, bc, str(effective["id"]))
     return RENDERERS[options["render"]](

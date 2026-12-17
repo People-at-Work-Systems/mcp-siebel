@@ -14,33 +14,6 @@ if TYPE_CHECKING:
     from ..tools import ToolContext
 
 
-# Replaced by the resolver below (CR-7): this version knew only today,
-# tomorrow, yesterday, next <weekday>, in N days and end of month, while the
-# tool description promised more ("end of quarter"); "this week" failed.
-#
-# async def _calculate_date(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-#     expr = str(args.get("expression", "")).strip().lower()
-#     today = date.today()
-#     weekdays = {"sunday": 6, "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5}
-#     result: date | None = None
-#     if expr == "today":
-#         result = today
-#     elif expr == "tomorrow":
-#         result = today + timedelta(days=1)
-#     elif expr == "yesterday":
-#         result = today - timedelta(days=1)
-#     elif expr.startswith("next "):
-#         target = weekdays.get(expr.removeprefix("next "))
-#         if target is not None:
-#             result = today + timedelta(days=((target - today.weekday()) % 7) or 7)
-#     elif expr.startswith("in ") and expr.endswith(" days"):
-#         result = today + timedelta(days=int(expr.split()[1]))
-#     elif expr == "end of month":
-#         result = (today.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-#     if result is None:
-#         return _error(f'Could not parse date expression: "{args.get("expression")}".')
-#     return _text(result.strftime("%m/%d/%Y (%A)"))
-
 _WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
 _PERIODS = ("week", "month", "quarter", "year")
 _UNITS = {"day": "day", "days": "day", "week": "week", "weeks": "week", "month": "month", "months": "month",
@@ -158,10 +131,6 @@ async def _calculate_date(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
     start, end = resolved
     if end is None:
         return _text(_fmt(start))
-    # return _text(
-    #     f"From {_fmt(start)} to {_fmt(end)}. "
-    #     f"In a searchspec: [Field] >= '{start:%m/%d/%Y}' AND [Field] <= '{end:%m/%d/%Y} 23:59:59'"
-    # )
     # Same placeholder and quoting as the query syntax reference: "[Field]" read
     # like a real field name, and single quotes contradicted it.
     return _text(
@@ -173,7 +142,6 @@ async def _calculate_date(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
 async def _web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if not ctx.settings.brave_search_api_key:
         return _error("Web search is not configured. Set BRAVE_SEARCH_API_KEY.")
-    # async with httpx.AsyncClient(timeout=20) as client:
     async with httpx.AsyncClient(timeout=ctx.settings.web_search_timeout_ms / 1000) as client:
         response = await client.get(
             "https://api.search.brave.com/res/v1/web/search",

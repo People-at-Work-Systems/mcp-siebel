@@ -119,14 +119,12 @@ def _result_dict(result: Any) -> dict[str, Any]:
     }
 
 
-# def _empty_result(args: dict[str, Any]) -> dict[str, Any]:
 def _empty_result(args: dict[str, Any], default_page_size: int = 20) -> dict[str, Any]:
     return {
         "items": [],
         "totalCount": 0,
         "hasMore": False,
         "offset": int(args.get("offset") or 0),
-        # "pageSize": int(args.get("page_size") or 20),
         "pageSize": int(args.get("page_size") or default_page_size),
     }
 

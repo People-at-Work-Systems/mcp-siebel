@@ -217,11 +217,6 @@ def _repository_prose(ctx: dict[str, Any]) -> dict[str, Any]:
     'no repository metadata' line when the field list is empty."""
     bo, bc, fields = ctx["business_object"], ctx["business_component"], ctx["fields"]
     if not fields:
-        # return _text(
-        #     f"No repository metadata found for {bo}/{bc}. "
-        #     "The workspace metadata API may not be accessible. "
-        #     "Use describe_business_object for the REST field list instead."
-        # )
         # An unreachable repository is now an error result (see
         # describe_repository_bc); an empty list only means nothing matched.
         return _text(

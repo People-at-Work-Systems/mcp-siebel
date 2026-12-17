@@ -60,7 +60,6 @@ def main() -> None:
         ) from e
     except auth_config.AuthConfigError as e:
         raise SystemExit(f"auth config error: {e}") from e
-    # uvicorn.run(app, host="0.0.0.0", port=8201)
     uvicorn.run(app, host=settings.http_host, port=settings.http_port)
 
 

@@ -685,11 +685,6 @@ class ToolRegistry:
         (``enabled: false``) tools dropped. Computed at snapshot build time so
         ``list_tools()`` is a single reference read and the content hash
         reflects exactly what is exposed."""
-        # return [
-        #     {"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
-        #     for tool in built.values()
-        #     if tool.enabled
-        # ]
         # Annotations are part of what clients see, so they are in the exposed
         # dict (and therefore in the content hash): a changed hint is a change.
         return [

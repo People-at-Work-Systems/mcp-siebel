@@ -238,8 +238,6 @@ class AppSettings(BaseSettings):
         return self
 
 
-# def load_settings() -> AppSettings:
-#     return AppSettings()
 def load_settings() -> AppSettings:
     """Build the settings. A bad value raises ConfigFileError naming the
     setting, and the config file when one is in use."""

@@ -356,4 +356,3 @@ async def test_get_query_syntax_returns_static_text() -> None:
     assert "[FIELD_NAME] = \"VALUE\"" in text
     for concrete in ("[Status]", "[Name]", "'Open'", "[Created]"):
         assert concrete not in text
-

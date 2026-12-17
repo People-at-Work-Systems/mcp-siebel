@@ -135,8 +135,6 @@ async def execute_bc_describe(args: dict[str, Any], ctx: ToolContext, options: d
     if not resolved:
         # The prose variants return _text (informational); the JSON variants
         # return _error (so a programmatic caller can branch on isError).
-        # msg = _BO_NOT_FOUND.format(bo=raw_bo)
-        # return _error(msg) if options["json_output"] else _text(msg)
         # Both variants now return an error result (CR-9).
         return _business_object_not_found(raw_bo)
 
@@ -149,7 +147,6 @@ async def execute_bc_describe(args: dict[str, Any], ctx: ToolContext, options: d
         )
 
     # repository
-    # fields = await auth.client.describe_repository_bc(resolved, bc)
     # A Siebel error on every repository path is reported as an error result,
     # not rendered as "no repository metadata found".
     field_names = effective.get("field_names") or None

@@ -243,7 +243,6 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        # return _text(f'Business Object "{effective["business_object"]}" not found.')
         return _business_object_not_found(effective["business_object"])
     bad_fields = _validate_fields_arg(effective.get("fields"))
     if bad_fields:
@@ -265,7 +264,6 @@ async def execute_bc_query(args: dict[str, Any], ctx: ToolContext, options: dict
         page_size = 1
         offset = 0
     else:
-        # page_size = int(effective.get("page_size") or 20)
         page_size = int(effective.get("page_size") or ctx.settings.default_page_size)
         offset = int(effective.get("offset") or 0)
     fields = effective.get("fields")

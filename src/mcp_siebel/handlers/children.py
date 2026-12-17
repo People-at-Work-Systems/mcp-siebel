@@ -25,7 +25,6 @@ async def _upload_attachment(args: dict[str, Any], ctx: ToolContext) -> dict[str
         return auth
     resolved, bc = await _resolve_bo_bc(args, auth)
     if not resolved:
-        # return _text(f'Business Object "{args["business_object"]}" not found.')
         return _business_object_not_found(args["business_object"])
     descriptor = await auth.cache.get_descriptor(resolved, str(args["attachment_bc"]))
     names = [field.name for field in descriptor.fields]
@@ -58,7 +57,6 @@ async def _download_attachment(args: dict[str, Any], ctx: ToolContext) -> dict[s
         return auth
     resolved, bc = await _resolve_bo_bc(args, auth)
     if not resolved:
-        # return _text(f'Business Object "{args["business_object"]}" not found.')
         return _business_object_not_found(args["business_object"])
     try:
         record = await auth.client.download_attachment(

@@ -60,7 +60,6 @@ async def _list_rest_enabled_components(args: dict[str, Any], ctx: ToolContext) 
     if args.get("business_object"):
         resolved = await auth.cache.resolve_business_object(str(args["business_object"]))
         if not resolved:
-            # return _text(f'Business Object "{args["business_object"]}" not found.')
             return _business_object_not_found(args["business_object"])
         try:
             bcs = await auth.cache.get_business_components(resolved)

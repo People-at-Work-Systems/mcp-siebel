@@ -486,7 +486,6 @@ def _health_detail_allowed(request: Request) -> bool:
 
 
 @app.get("/health")
-# async def health() -> dict[str, Any]:
 async def health(request: Request) -> dict[str, Any]:
     if not _health_detail_allowed(request):
         return {"status": "ok"}
