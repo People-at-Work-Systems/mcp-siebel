@@ -3,7 +3,8 @@
 Imported only when the ``http`` extra is installed (``pip install
 mcp-siebel[http]``); the stdio entry point (``mcp-siebel``) never imports it.
 
-Two Siebel-side auth modes (``SIEBEL_AUTH_CONFIG``, see ``auth_config.py``):
+Two Siebel-side auth modes (the ``auth`` section of ``SIEBEL_CONFIG``, see
+``auth_config.py``):
 
 * ``sso_header`` (dev) — the 0.2.2 surface, unchanged: legacy MCP SSE at
   ``/sse`` + ``/messages/``, REST (``/tools``, ``/sessions``, ``/tools/{name}``,
@@ -491,7 +492,6 @@ async def health(request: Request) -> dict[str, Any]:
         return {"status": "ok"}
     return {
         "status": "ok",
-        "mode": settings.mcp_mode,
         "auth_mode": auth.config.mode,
         "environment": auth.config.environment,
         "uptime": int(time.monotonic() - started_at),

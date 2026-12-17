@@ -118,9 +118,10 @@ class FakeUpstream:
 
 
 def _reload_oauth2(monkeypatch: pytest.MonkeyPatch, tmp_path, publish: bool = True):
-    config_path = tmp_path / "auth.json"
-    config_path.write_text(json.dumps(_auth_config(publish)))
-    monkeypatch.setenv("SIEBEL_AUTH_CONFIG", str(config_path))
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"auth": _auth_config(publish)}))
+    monkeypatch.setenv("SIEBEL_CONFIG", str(config_path))
+    monkeypatch.delenv("SIEBEL_SSO_DEV_USER", raising=False)  # oauth2 mode forbids the dev user
     monkeypatch.setenv("TEST_SECRET", "upstream-secret")
     monkeypatch.setenv("SIEBEL_BASE_URL", SIEBEL_BASE)
     monkeypatch.delenv("MCP_API_TOKEN", raising=False)

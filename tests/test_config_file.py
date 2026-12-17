@@ -1,7 +1,10 @@
-"""JSON server config file (CR-1): SIEBEL_CONFIG / --config.
+"""The consolidated JSON configuration file (SIEBEL_CONFIG / --config).
 
-Precedence: CLI flag (via env) > env var > JSON file > default. Unknown keys,
-secrets and bad values fail with the file and key named.
+Precedence: CLI flag (via env) > env var > .env > JSON file > default. Unknown
+keys, secrets and bad values fail with the file and key named. The ``auth``
+section of the file is consumed by ``auth_config.load_auth_config`` (see
+``test_auth_config.py``); it is accepted here but is not an ``AppSettings``
+field.
 """
 
 from __future__ import annotations
@@ -22,7 +25,14 @@ def _write(tmp_path, data) -> str:
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for name in ("SIEBEL_CONFIG", "SIEBEL_HTTP_HOST", "SIEBEL_HTTP_PORT", "SIEBEL_BASE_URL", "SIEBEL_WEEK_START"):
+    for name in (
+        "SIEBEL_CONFIG",
+        "SIEBEL_HTTP_HOST",
+        "SIEBEL_HTTP_PORT",
+        "SIEBEL_BASE_URL",
+        "SIEBEL_WEEK_START",
+        "SIEBEL_SSO_DEV_USER",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -50,6 +60,33 @@ def test_file_values_are_used(tmp_path, monkeypatch) -> None:
     assert (s.repository_workspace, s.week_start) == ("dev", "sunday")
 
 
+def test_auth_section_is_accepted_and_sso_dev_user_loads(tmp_path, monkeypatch) -> None:
+    """The ``auth`` section is part of the file but not an ``AppSettings`` key:
+    it must not fail the flat-key check, and the flat ``sso_dev_user`` key
+    reaches the settings."""
+    path = _write(
+        tmp_path,
+        {
+            "sso_dev_user": "FILEDEV",
+            "auth": {
+                "version": 1,
+                "environment": "dev",
+                "mode": "sso_header",
+                "sso_header": {"header_name": "SBL_USER"},
+            },
+        },
+    )
+    monkeypatch.setenv("SIEBEL_CONFIG", path)
+    s = load_settings()
+    assert s.sso_dev_user == "FILEDEV"
+
+
+def test_sso_dev_user_env_beats_file(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("SIEBEL_CONFIG", _write(tmp_path, {"sso_dev_user": "FILEDEV"}))
+    monkeypatch.setenv("SIEBEL_SSO_DEV_USER", "ENVDEV")
+    assert load_settings().sso_dev_user == "ENVDEV"
+
+
 def test_env_beats_file(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("SIEBEL_CONFIG", _write(tmp_path, {"http_port": 8299}))
     monkeypatch.setenv("SIEBEL_HTTP_PORT", "8300")
@@ -64,7 +101,7 @@ def test_cli_beats_env_and_file(tmp_path, monkeypatch) -> None:
     def fake_run(app, host, port):  # noqa: ANN001
         seen.update(host=host, port=port)
 
-    path = _write(tmp_path, {"http_host": "127.0.0.1", "http_port": 8299})
+    path = _write(tmp_path, {"http_host": "127.0.0.1", "http_port": 8299, "sso_dev_user": "CLIDEV"})
     monkeypatch.setenv("SIEBEL_HTTP_PORT", "8300")
     monkeypatch.setattr(sys, "argv", ["mcp-siebel-http", "--config", path, "--port", "8301"])
     monkeypatch.setattr("uvicorn.run", fake_run)
@@ -100,14 +137,33 @@ def test_missing_file(tmp_path, monkeypatch) -> None:
         load_settings()
 
 
-def test_example_file_loads(monkeypatch) -> None:
-    """The shipped example is valid and covers every non-secret setting."""
+def test_dev_example_file_loads(monkeypatch) -> None:
+    """The shipped dev example validates as a whole file: flat settings load
+    and the auth section passes the auth startup rules."""
     from pathlib import Path
 
-    from mcp_siebel.config import _SECRET_SETTINGS, AppSettings
+    from mcp_siebel.auth_config import load_auth_config
 
-    example = Path(__file__).resolve().parents[1] / "server-config.example.json"
+    example = Path(__file__).resolve().parents[1] / "config.dev.example.json"
     monkeypatch.setenv("SIEBEL_CONFIG", str(example))
-    load_settings()
-    keys = {k for k in json.loads(example.read_text(encoding="utf-8")) if not k.startswith(("_", "$"))}
-    assert keys == set(AppSettings.model_fields) - _SECRET_SETTINGS
+    settings = load_settings()
+    assert settings.sso_dev_user == "DEVUSER"
+    runtime = load_auth_config(settings, transport="http")
+    assert (runtime.mode, runtime.environment) == ("sso_header", "dev")
+
+
+def test_prod_example_file_loads(monkeypatch) -> None:
+    """The shipped prod example validates as a whole file (the client secret
+    comes from the environment, as the file only names the variable)."""
+    from pathlib import Path
+
+    from mcp_siebel.auth_config import load_auth_config
+
+    monkeypatch.delenv("SIEBEL_SSO_DEV_USER", raising=False)
+    monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", "example-not-a-real-secret")
+    example = Path(__file__).resolve().parents[1] / "config.prod.example.json"
+    monkeypatch.setenv("SIEBEL_CONFIG", str(example))
+    settings = load_settings()
+    assert (settings.http_host, settings.http_port) == ("127.0.0.1", 8201)
+    runtime = load_auth_config(settings, transport="http")
+    assert (runtime.mode, runtime.environment) == ("oauth2", "prod")

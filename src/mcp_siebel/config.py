@@ -4,8 +4,9 @@ Sources, highest precedence first: CLI flags (the entry points turn them into
 env vars), environment variables (``SIEBEL_`` prefix), ``.env``, the JSON
 server config file named by ``SIEBEL_CONFIG`` (or ``--config``), then the
 defaults below. The JSON file uses the setting names as keys
-(``"http_port": 8201``); see docs/configuration.md and
-server-config.example.json.
+(``"http_port": 8201``) plus one ``auth`` section (consumed by
+``auth_config.py`` — see docs/configuration.md). It is read once at startup,
+never hot-reloaded.
 """
 
 from __future__ import annotations
@@ -28,15 +29,19 @@ class ConfigFileError(ValueError):
     the file and the key."""
 
 
-def _config_file_path() -> str:
+def config_file_path() -> str:
+    """The consolidated configuration file named by ``SIEBEL_CONFIG`` /
+    ``--config`` — one file for the flat settings and the ``auth`` section.
+    Empty when no file is configured."""
     return os.environ.get("SIEBEL_CONFIG", "").strip()
 
 
 def _read_config_file(settings_cls: type[BaseSettings]) -> dict[str, Any]:
     """Load and check the JSON server config file. Keys are setting names;
     keys starting with '_' or '$' are comments and ignored. Unknown keys and
-    secrets fail closed, like the auth config."""
-    path = _config_file_path()
+    secrets fail closed, like the auth section. The ``auth`` section is
+    accepted here but consumed by ``auth_config.load_auth_config``."""
+    path = config_file_path()
     if not path:
         return {}
     try:
@@ -52,6 +57,10 @@ def _read_config_file(settings_cls: type[BaseSettings]) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for key, value in data.items():
         if key.startswith(("_", "$")):
+            continue
+        if key == "auth":
+            # Not an AppSettings field — validated and consumed by
+            # auth_config.load_auth_config from the same file.
             continue
         if key in _SECRET_SETTINGS:
             raise ConfigFileError(f"{path}: '{key}' is a secret; set it as an environment variable instead")
@@ -175,11 +184,13 @@ class AppSettings(BaseSettings):
     tools_spec_watch: bool = Field(default=True, alias="SIEBEL_TOOLS_SPEC_WATCH")
 
     # -- Authentication --------------------------------------------------------
-    # Path to the JSON auth config selecting the Siebel-side auth mode
-    # (sso_header / oauth2). Empty = the 0.2.2 behaviour (sso_header, treated
-    # as dev) plus a startup warning. Read once at startup, never hot-reloaded;
-    # see auth_config.py and docs/auth-config.md.
-    auth_config_path: str = Field(default="", alias="SIEBEL_AUTH_CONFIG")
+    # The Siebel user the server acts as in ``sso_header`` mode (dev only):
+    # every session of that mode runs with this development user — no tool
+    # takes a username. Env SIEBEL_SSO_DEV_USER; also accepted as a flat key
+    # in the config file or in ``.env`` (same precedence as every setting).
+    # Required in ``sso_header`` mode; forbidden in ``oauth2`` mode (checked
+    # in auth_config.py with the rest of the startup rules).
+    sso_dev_user: str = Field(default="", alias="SIEBEL_SSO_DEV_USER")
 
     # -- HTTP listener (mcp-siebel-http only) ----------------------------------
     # Bind address and port of the HTTP server. Defaults keep the 0.2.2
@@ -244,6 +255,6 @@ def load_settings() -> AppSettings:
     try:
         return AppSettings()
     except ValidationError as exc:
-        where = f"{_config_file_path()}: " if _config_file_path() else ""
+        where = f"{config_file_path()}: " if config_file_path() else ""
         problems = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
         raise ConfigFileError(f"{where}invalid setting(s): {problems}") from exc

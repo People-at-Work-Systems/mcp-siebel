@@ -8,12 +8,10 @@ to a ``CallerIdentity`` or rejects it (``IdentityRejectedError``). Built-in reso
   In ``oauth2`` mode every protected path runs token verification before any
   resolver, so a host-supplied resolver (``identity.resolver``) can only remap
   claims — it can never bypass verification.
-* ``EdgeHeaderResolver`` (mode ``sso_header``, ``dev`` only) — the username a
-  dev edge set after verifying the person.
 * ``ToolArgumentResolver`` (mode ``sso_header``) — the 0.2.2 flow: the username
   argument of the session tool, resolved at session creation, not per request.
 
-A ``trusted_header`` identity is exactly that: a header this deployment chose
+A ``trusted_header`` identity is exactly that: a username this deployment chose
 to trust. It is labelled as such wherever it surfaces (e.g. the responsibility
 lookup marks it ``identity_kind: "trusted_header"``) and is never treated as a
 verified human identity.
@@ -113,24 +111,6 @@ class JwtResolver:
         )
 
 
-class EdgeHeaderResolver:
-    """The username a dev edge set after verifying the person (sso_header mode).
-
-    Only reachable in ``dev``: the auth config refuses ``sso_header`` in
-    ``prod`` at startup, and this resolver is only built for
-    ``user_source == "edge_header"``.
-    """
-
-    def __init__(self, header_name: str) -> None:
-        self._header_name = header_name
-
-    async def resolve(self, request: Request) -> CallerIdentity:
-        value = request.headers.get(self._header_name, "").strip()
-        if not value:
-            raise IdentityRejectedError(f"Trusted header '{self._header_name}' is not present.")
-        return CallerIdentity(kind="trusted_header", login_hint=value)
-
-
 class ToolArgumentResolver:
     """The 0.2.2 flow (sso_header mode): the username argument of the session
     tool, resolved at session creation rather than per request."""
@@ -161,10 +141,9 @@ def build_identity_resolver(runtime: Any) -> IdentityResolver | None:
     """The built-in resolver for the loaded auth config, or a host-supplied one.
 
     Returns ``None`` when no per-request resolution is needed (sso_header mode
-    with ``user_source == "authenticate_tool"`` — the 0.2.2 flow, where the
-    identity arrives as a session-tool argument instead). Raises ``ValueError``
-    for an unusable ``identity.resolver`` reference — a startup failure, not a
-    silent fallback.
+    — the 0.2.2 flow, where the identity arrives as a session-tool argument
+    instead). Raises ``ValueError`` for an unusable ``identity.resolver``
+    reference — a startup failure, not a silent fallback.
     """
     config = runtime.config
     if config.mode == "oauth2":
@@ -173,7 +152,4 @@ def build_identity_resolver(runtime: Any) -> IdentityResolver | None:
         if oauth2.identity.resolver:
             return _load_host_resolver(oauth2.identity.resolver)
         return JwtResolver(oauth2.identity.login_claim)
-    sso = config.sso_header
-    if sso is not None and sso.user_source == "edge_header":
-        return EdgeHeaderResolver(sso.edge_header_name or "")
     return None

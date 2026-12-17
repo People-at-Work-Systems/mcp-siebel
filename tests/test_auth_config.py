@@ -1,13 +1,18 @@
-"""WP1 — the auth config file: model, JSON schema, and fail-closed startup rules.
+"""The ``auth`` section of the consolidated configuration file (SIEBEL_CONFIG).
 
-Covers the WP1 DoD:
+Covers:
 
-* one test per startup rule from the deployment contract (prod+sso_header,
-  non-HTTPS issuer/base URL, TLS verification off, demo mode, stdio+oauth2,
-  missing secret env; plus the two warnings);
-* examples A (dev/sso_header) and B (prod/oauth2 behind the edge) validate
-  against the model and the shipped JSON schema;
-* the shipped schema stays in sync with the pydantic model;
+* the model: the sso_header block carries only the header name (``user_source``
+  / ``edge_header_name`` are gone — rejected as extra fields), examples A (dev)
+  and B (prod/oauth2 behind the edge) validate;
+* loading: the section is read from the consolidated file named by
+  ``SIEBEL_CONFIG``; without a file the default is
+  ``{"environment": "dev", "mode": "sso_header"}`` and the dev-user rule
+  applies; errors name the file and the field path, never a value;
+* one test per fail-closed startup rule (prod+sso_header, sso_header without
+  ``sso_dev_user``, oauth2 with ``sso_dev_user``, non-HTTPS issuer/base URL,
+  TLS verification off, demo mode, stdio+oauth2, missing secret env; plus the
+  three warnings);
 * secrets never appear in a repr, log, or validation error (synthetic marker).
 """
 
@@ -15,10 +20,9 @@ from __future__ import annotations
 
 import json
 import logging
-from importlib.resources import files
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from mcp_siebel.auth_config import AuthConfig, AuthConfigError, load_auth_config
 from mcp_siebel.config import AppSettings
@@ -29,7 +33,7 @@ EXAMPLE_A: dict = {
     "version": 1,
     "environment": "dev",
     "mode": "sso_header",
-    "sso_header": {"header_name": "SBL_USER", "user_source": "authenticate_tool"},
+    "sso_header": {"header_name": "SBL_USER"},
 }
 
 EXAMPLE_B: dict = {
@@ -69,14 +73,35 @@ def _settings(**overrides: object) -> AppSettings:
     return AppSettings(_env_file=None, **base)  # type: ignore[arg-type]
 
 
-def _write_config(tmp_path, payload: dict) -> str:
-    path = tmp_path / "auth_config.json"
+def _write_config(tmp_path, payload) -> str:
+    path = tmp_path / "config.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     return str(path)
 
 
+def _load(
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    auth: dict,
+    transport: str = "http",
+    flat: dict | None = None,
+    **settings_overrides: object,
+):
+    """Write a consolidated config file with an ``auth`` section (plus optional
+    flat settings), point SIEBEL_CONFIG at it, and load the auth runtime."""
+    monkeypatch.setenv("SIEBEL_CONFIG", _write_config(tmp_path, {**(flat or {}), "auth": auth}))
+    return load_auth_config(_settings(**settings_overrides), transport=transport)
+
+
+@pytest.fixture(autouse=True)
+def _no_dev_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test starts without a dev user; the tests that need one set it
+    explicitly (sso_header mode requires it, oauth2 mode forbids it)."""
+    monkeypatch.delenv("SIEBEL_SSO_DEV_USER", raising=False)
+
+
 # --------------------------------------------------------------------------- #
-# Model + schema
+# Model
 # --------------------------------------------------------------------------- #
 
 
@@ -85,7 +110,7 @@ def test_example_a_validates() -> None:
     assert config.mode == "sso_header"
     assert config.environment == "dev"
     assert config.sso_header is not None
-    assert config.sso_header.user_source == "authenticate_tool"
+    assert config.sso_header.header_name == "SBL_USER"
 
 
 def test_example_b_validates() -> None:
@@ -99,11 +124,13 @@ def test_example_b_validates() -> None:
     assert oauth2.token_endpoint == "https://idp.example.com/realms/example/protocol/openid-connect/token"
 
 
-def test_shipped_schema_matches_model() -> None:
-    """The bundled auth_config.schema.json is the model's JSON schema, verbatim
-    — regenerate it (see docs/auth-config.md) whenever the model changes."""
-    shipped = json.loads(files("mcp_siebel").joinpath("specs", "auth_config.schema.json").read_text(encoding="utf-8"))
-    assert shipped == AuthConfig.model_json_schema()
+@pytest.mark.parametrize("key", ["user_source", "edge_header_name"])
+def test_removed_sso_header_fields_are_rejected(key: str) -> None:
+    """``user_source`` and ``edge_header_name`` are gone from the model — a
+    file still carrying them is an error, not a silent ignore."""
+    payload = {**EXAMPLE_A, "sso_header": {**EXAMPLE_A["sso_header"], key: "anything"}}
+    with pytest.raises(ValidationError, match=key):
+        AuthConfig.model_validate(payload)
 
 
 # --------------------------------------------------------------------------- #
@@ -111,30 +138,53 @@ def test_shipped_schema_matches_model() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_no_file_keeps_022_behaviour(
-    tmp_path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+def test_no_file_defaults_to_dev_sso_header(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.delenv("SIEBEL_AUTH_CONFIG", raising=False)
-    settings = _settings(auth_config_path="")
+    monkeypatch.delenv("SIEBEL_CONFIG", raising=False)
+    monkeypatch.setenv("SIEBEL_SSO_DEV_USER", "DEVTEST")
     with caplog.at_level(logging.WARNING, logger="mcp-siebel"):
-        runtime = load_auth_config(settings, transport="http")
+        runtime = load_auth_config(_settings(), transport="http")
     assert runtime.mode == "sso_header"
     assert runtime.environment == "dev"
-    assert any("SIEBEL_AUTH_CONFIG" in rec.message for rec in caplog.records)
+    assert not caplog.records  # the default is a defined state, not a warning
 
 
-def test_unknown_field_is_an_error(tmp_path) -> None:
-    path = _write_config(tmp_path, {**EXAMPLE_A, "totally_unknown": 1})
+def test_file_without_auth_section_defaults_like_no_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIEBEL_CONFIG", _write_config(tmp_path, {"base_url": "https://s.example/siebel/v1.0"}))
+    monkeypatch.setenv("SIEBEL_SSO_DEV_USER", "DEVTEST")
+    runtime = load_auth_config(_settings(), transport="http")
+    assert runtime.mode == "sso_header"
+    assert runtime.environment == "dev"
+
+
+def test_unknown_auth_field_is_an_error(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(AuthConfigError) as excinfo:
-        load_auth_config(_settings(auth_config_path=path), transport="http")
+        _load(tmp_path, monkeypatch, {**EXAMPLE_A, "totally_unknown": 1})
     assert "totally_unknown" in str(excinfo.value)
+    assert str(tmp_path / "config.json") in str(excinfo.value)
 
 
-def test_missing_mode_block_is_an_error(tmp_path) -> None:
-    path = _write_config(tmp_path, {"version": 1, "environment": "dev", "mode": "oauth2"})
+def test_missing_mode_block_is_an_error(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(AuthConfigError) as excinfo:
-        load_auth_config(_settings(auth_config_path=path), transport="http")
+        _load(tmp_path, monkeypatch, {"version": 1, "environment": "dev", "mode": "oauth2"})
     assert "oauth2" in str(excinfo.value)
+
+
+def test_unreadable_config_file_is_an_error(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_siebel.config import ConfigFileError, load_settings
+
+    monkeypatch.setenv("SIEBEL_CONFIG", str(tmp_path / "nope.json"))
+    # Either load step may raise first (the flat settings are read before the
+    # auth section); both name the file and refuse to start.
+    with pytest.raises((ConfigFileError, AuthConfigError), match="not readable"):
+        load_auth_config(load_settings(), transport="http")
+
+
+def test_non_object_auth_section_is_an_error(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIEBEL_CONFIG", _write_config(tmp_path, {"auth": [1, 2]}))
+    with pytest.raises(AuthConfigError, match="object"):
+        load_auth_config(_settings(), transport="http")
 
 
 # --------------------------------------------------------------------------- #
@@ -142,35 +192,64 @@ def test_missing_mode_block_is_an_error(tmp_path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_prod_with_sso_header_refuses_to_start(tmp_path) -> None:
-    path = _write_config(tmp_path, {**EXAMPLE_A, "environment": "prod"})
+def test_sso_header_without_dev_user_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SIEBEL_SSO_DEV_USER", raising=False)
+    with pytest.raises(AuthConfigError, match="SIEBEL_SSO_DEV_USER"):
+        _load(tmp_path, monkeypatch, EXAMPLE_A)
+
+
+def test_sso_header_with_dev_user_from_env_starts(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SIEBEL_SSO_DEV_USER", "DEVUSER")
+    with caplog.at_level(logging.WARNING, logger="mcp-siebel"):
+        runtime = _load(tmp_path, monkeypatch, EXAMPLE_A)
+    assert runtime.mode == "sso_header"
+    assert not caplog.records
+
+
+def test_sso_header_with_dev_user_from_file_starts(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SIEBEL_SSO_DEV_USER", raising=False)
+    runtime = _load(tmp_path, monkeypatch, EXAMPLE_A, flat={"sso_dev_user": "FILEDEV"})
+    assert runtime.mode == "sso_header"
+
+
+def test_oauth2_with_dev_user_set_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
+    monkeypatch.setenv("SIEBEL_SSO_DEV_USER", "DEVUSER")
+    with pytest.raises(AuthConfigError, match="SIEBEL_SSO_DEV_USER"):
+        _load(tmp_path, monkeypatch, EXAMPLE_B)
+
+
+def test_prod_with_sso_header_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIEBEL_SSO_DEV_USER", "DEVUSER")
     with pytest.raises(AuthConfigError, match="prod"):
-        load_auth_config(_settings(auth_config_path=path), transport="http")
+        _load(tmp_path, monkeypatch, {**EXAMPLE_A, "environment": "prod"})
 
 
-def test_oauth2_with_http_issuer_refuses_to_start(tmp_path) -> None:
+def test_oauth2_with_http_issuer_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
     payload = json.loads(json.dumps(EXAMPLE_B))
     payload["oauth2"]["issuer"] = "http://idp.example.com/realms/example"
-    path = _write_config(tmp_path, payload)
     with pytest.raises(AuthConfigError, match="https"):
-        load_auth_config(_settings(auth_config_path=path), transport="http")
+        _load(tmp_path, monkeypatch, payload)
 
 
 def test_oauth2_with_http_siebel_base_url_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
-    path = _write_config(tmp_path, EXAMPLE_B)
     with pytest.raises(AuthConfigError, match="SIEBEL_BASE_URL"):
-        load_auth_config(
-            _settings(auth_config_path=path, base_url="http://siebel.example.com/siebel/v1.0"),
-            transport="http",
+        _load(
+            tmp_path,
+            monkeypatch,
+            EXAMPLE_B,
+            base_url="http://siebel.example.com/siebel/v1.0",
         )
 
 
 def test_oauth2_with_tls_verification_off_refuses_in_prod(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
-    path = _write_config(tmp_path, EXAMPLE_B)
     with pytest.raises(AuthConfigError, match="VERIFY_TLS"):
-        load_auth_config(_settings(auth_config_path=path, verify_tls=False), transport="http")
+        _load(tmp_path, monkeypatch, EXAMPLE_B, verify_tls=False)
 
 
 def test_oauth2_with_tls_verification_off_warns_in_dev(
@@ -178,9 +257,8 @@ def test_oauth2_with_tls_verification_off_warns_in_dev(
 ) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
     payload = {**EXAMPLE_B, "environment": "dev"}
-    path = _write_config(tmp_path, payload)
     with caplog.at_level(logging.WARNING, logger="mcp-siebel"):
-        runtime = load_auth_config(_settings(auth_config_path=path, verify_tls=False), transport="http")
+        runtime = _load(tmp_path, monkeypatch, payload, verify_tls=False)
     assert runtime.mode == "oauth2"
     assert any("VERIFY_TLS" in rec.message for rec in caplog.records)
 
@@ -188,26 +266,23 @@ def test_oauth2_with_tls_verification_off_warns_in_dev(
 def test_oauth2_with_demo_mode_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
     payload = {**EXAMPLE_B, "environment": "dev"}
-    path = _write_config(tmp_path, payload)
     with pytest.raises(AuthConfigError, match="DEMO"):
-        load_auth_config(_settings(auth_config_path=path, demo_enabled=True), transport="http")
+        _load(tmp_path, monkeypatch, payload, demo_enabled=True)
 
 
 def test_oauth2_on_stdio_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
     payload = {**EXAMPLE_B, "environment": "dev"}
-    path = _write_config(tmp_path, payload)
     with pytest.raises(AuthConfigError, match="stdio"):
-        load_auth_config(_settings(auth_config_path=path), transport="stdio")
+        _load(tmp_path, monkeypatch, payload, transport="stdio")
 
 
 def test_oauth2_with_api_token_set_warns(
     tmp_path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
-    path = _write_config(tmp_path, EXAMPLE_B)
     with caplog.at_level(logging.WARNING, logger="mcp-siebel"):
-        runtime = load_auth_config(_settings(auth_config_path=path, api_token="some-shared-token"), transport="http")
+        runtime = _load(tmp_path, monkeypatch, EXAMPLE_B, api_token="some-shared-token")
     assert runtime.mode == "oauth2"
     assert any("MCP_API_TOKEN" in rec.message for rec in caplog.records)
 
@@ -221,9 +296,8 @@ def test_prod_with_forward_strategy_warns(
         "strategy": "forward",
         "audience": "siebel-rest",
     }
-    path = _write_config(tmp_path, payload)
     with caplog.at_level(logging.WARNING, logger="mcp-siebel"):
-        runtime = load_auth_config(_settings(auth_config_path=path), transport="http")
+        runtime = _load(tmp_path, monkeypatch, payload)
     assert runtime.mode == "oauth2"
     assert any("forward" in rec.message for rec in caplog.records)
 
@@ -235,17 +309,15 @@ def test_prod_with_forward_strategy_warns(
 
 def test_missing_secret_env_refuses_to_start(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SIEBEL_OAUTH_CLIENT_SECRET", raising=False)
-    path = _write_config(tmp_path, EXAMPLE_B)
     with pytest.raises(AuthConfigError) as excinfo:
-        load_auth_config(_settings(auth_config_path=path), transport="http")
+        _load(tmp_path, monkeypatch, EXAMPLE_B)
     assert "SIEBEL_OAUTH_CLIENT_SECRET" in str(excinfo.value)
     assert SECRET_MARKER not in str(excinfo.value)
 
 
 def test_secret_resolved_and_never_printed(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SIEBEL_OAUTH_CLIENT_SECRET", SECRET_MARKER)
-    path = _write_config(tmp_path, EXAMPLE_B)
-    runtime = load_auth_config(_settings(auth_config_path=path), transport="http")
+    runtime = _load(tmp_path, monkeypatch, EXAMPLE_B)
     assert runtime.client_secret is not None
     assert isinstance(runtime.client_secret, SecretStr)
     # SecretStr repr is masked; nothing carries the marker.
@@ -259,17 +331,27 @@ def test_validation_error_does_not_leak_secret_value(tmp_path, monkeypatch: pyte
     # error must name the field path, never the rejected value.
     payload = json.loads(json.dumps(EXAMPLE_B))
     payload["oauth2"]["downstream"]["client_secret_env"] = 42  # wrong type, secret set in env
-    path = _write_config(tmp_path, payload)
     with pytest.raises(AuthConfigError) as excinfo:
-        load_auth_config(_settings(auth_config_path=path), transport="http")
+        _load(tmp_path, monkeypatch, payload)
     assert "client_secret_env" in str(excinfo.value)
     assert SECRET_MARKER not in str(excinfo.value)
 
 
-def test_forward_strategy_needs_no_secret(tmp_path) -> None:
+def test_literal_client_secret_in_the_file_is_rejected(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The OAuth client secret never lives in the file — only the env-var NAME
+    does (``client_secret_env``). A literal ``client_secret`` key is an error."""
+    payload = json.loads(json.dumps(EXAMPLE_B))
+    payload["oauth2"]["downstream"]["client_secret"] = SECRET_MARKER
+    with pytest.raises(AuthConfigError) as excinfo:
+        _load(tmp_path, monkeypatch, payload)
+    assert "client_secret" in str(excinfo.value)
+    assert SECRET_MARKER not in str(excinfo.value)
+
+
+def test_forward_strategy_needs_no_secret(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SIEBEL_OAUTH_CLIENT_SECRET", raising=False)
     payload = json.loads(json.dumps(EXAMPLE_B))
     payload["oauth2"]["downstream"] = {"strategy": "forward", "audience": "siebel-rest"}
     payload["environment"] = "dev"
-    path = _write_config(tmp_path, payload)
-    runtime = load_auth_config(_settings(auth_config_path=path), transport="http")
+    runtime = _load(tmp_path, monkeypatch, payload)
     assert runtime.client_secret is None

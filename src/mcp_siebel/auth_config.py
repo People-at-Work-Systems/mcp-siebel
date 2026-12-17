@@ -1,14 +1,12 @@
-"""Authentication configuration — a JSON file selecting the Siebel-side auth mode.
+"""Authentication configuration — the ``auth`` section of the consolidated
+configuration file (``SIEBEL_CONFIG``, see ``config.py``).
 
-mcp-siebel up to 0.2.2 authenticates to Siebel with a trusted SSO header only:
-``authenticate`` sets the caller-supplied username in a header Siebel accepts
-without verifying it against an IdP. That is acceptable for evaluation,
-development and test, but not for production.
+Two Siebel-side auth modes:
 
-The auth config file (path in ``SIEBEL_AUTH_CONFIG``) selects one of two modes:
-
-* ``sso_header`` — the 0.2.2 behaviour (trusted header). ``dev`` only; a ``prod``
-  configuration with this mode refuses to start.
+* ``sso_header`` — the trusted-header behaviour for development and test. The
+  server sends the configured development user (``SIEBEL_SSO_DEV_USER``) in a
+  header Siebel accepts without verifying it against an IdP. ``dev`` only; a
+  ``prod`` configuration with this mode refuses to start.
 * ``oauth2`` — every request must carry the user's OAuth2 access token,
   forwarded by the organization's OAuth edge and verified by this server. The
   server obtains a per-user Siebel token (token exchange at the IdP, or the
@@ -16,10 +14,12 @@ The auth config file (path in ``SIEBEL_AUTH_CONFIG``) selects one of two modes:
   person. Allowed in ``dev`` and ``prod``; never available on the stdio
   transport.
 
-The file is read **once at startup** and never hot-reloaded — a mode change at
-runtime would be a security risk. Unknown fields are an error. Secrets are
-referenced by environment-variable name (``client_secret_env``), never stored
-in the file; every error message names a field path, never a value.
+The ``auth`` section is read **once at startup** and never hot-reloaded — a
+mode change at runtime would be a security risk. Unknown fields are an error.
+Secrets are referenced by environment-variable name (``client_secret_env``),
+never stored in the file; every error message names a field path, never a
+value. Without a file (or without an ``auth`` section) the default is
+``{"environment": "dev", "mode": "sso_header"}`` and the dev-user rule applies.
 
 This module is dependency-light (pydantic only — no FastAPI, no jwt) so the
 stdio entry point can load it to refuse an ``oauth2`` config without pulling
@@ -37,7 +37,7 @@ from typing import Any, Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
-from .config import AppSettings
+from .config import AppSettings, config_file_path
 
 log = logging.getLogger("mcp-siebel")
 
@@ -49,21 +49,14 @@ class AuthConfigError(Exception):
 
 
 class SsoHeaderConfig(BaseModel):
-    """Trusted-header mode (0.2.2 behaviour, dev only)."""
+    """Trusted-header mode (development and test only)."""
 
     model_config = ConfigDict(extra="forbid")
 
+    # The header the development user is sent in. Siebel does not verify it
+    # against an IdP — anyone who can reach a Siebel endpoint that trusts it
+    # can act as any user, which is why this mode is refused outside ``dev``.
     header_name: str = "SBL_USER"
-    # Where the username comes from: the authenticate tool argument (0.2.2) or
-    # a header a dev edge sets after verifying the person.
-    user_source: Literal["authenticate_tool", "edge_header"]
-    edge_header_name: str | None = None
-
-    @model_validator(mode="after")
-    def _edge_header_name_required(self) -> SsoHeaderConfig:
-        if self.user_source == "edge_header" and not self.edge_header_name:
-            raise ValueError("sso_header.user_source='edge_header' requires sso_header.edge_header_name")
-        return self
 
 
 class InboundConfig(BaseModel):
@@ -198,13 +191,15 @@ def _format_validation_error(exc: ValidationError) -> str:
 
 
 def _default_runtime() -> AuthRuntime:
-    """The no-file default: the 0.2.2 behaviour, treated as dev."""
+    """The no-file default: sso_header mode, treated as dev. The dev-user
+    startup rule still applies — without ``SIEBEL_SSO_DEV_USER`` the server
+    refuses to start."""
     return AuthRuntime(
         config=AuthConfig(
             version=1,
             environment="dev",
             mode="sso_header",
-            sso_header=SsoHeaderConfig(user_source="authenticate_tool"),
+            sso_header=SsoHeaderConfig(),
         )
     )
 
@@ -218,7 +213,7 @@ def _resolve_client_secret(config: AuthConfig, path: str) -> SecretStr | None:
     if not value:
         raise AuthConfigError(
             f"oauth2.downstream.client_secret_env: environment variable {env_name!r} "
-            f"is not set or empty (auth config {path!r})"
+            f"is not set or empty (config {path!r})"
         )
     return SecretStr(value)
 
@@ -232,21 +227,34 @@ def _require_https(url: str, field: str, path: str) -> None:
 
 
 def _apply_startup_rules(config: AuthConfig, settings: AppSettings, transport: Transport, path: str) -> None:
-    """Fail-closed startup rules from the deployment contract (WP1).
+    """Fail-closed startup rules from the deployment contract.
 
     Every refusal names the offending field path; warnings explain what the
     operator must know. Raises ``AuthConfigError`` for any unsafe combination.
+    ``path`` is the consolidated configuration file (or a stand-in label when
+    none is configured).
     """
     if config.mode == "sso_header":
         if config.environment == "prod":
             raise AuthConfigError(
                 "environment 'prod' with mode 'sso_header' is not allowed — the SSO header trusts a "
-                "caller-supplied username; use mode 'oauth2' (auth config "
+                "caller-supplied username; use mode 'oauth2' (config "
                 f"{path!r}, fields environment/mode)"
+            )
+        if not settings.sso_dev_user:
+            raise AuthConfigError(
+                "mode 'sso_header' requires the development user — set SIEBEL_SSO_DEV_USER "
+                "(environment, .env, or the 'sso_dev_user' key of the config file "
+                f"{path!r}). It names the Siebel user this server acts as in dev; no tool takes a username."
             )
         return
 
     # -- mode == "oauth2" ----------------------------------------------------
+    if settings.sso_dev_user:
+        raise AuthConfigError(
+            "SIEBEL_SSO_DEV_USER is set but the mode is 'oauth2' — the development user belongs to "
+            f"'sso_header' mode; remove it (config {path!r})"
+        )
     oauth2 = config.oauth2
     assert oauth2 is not None  # guarded by the AuthConfig model validator
     # The MCP audience must be an absolute URL: it is compared against the
@@ -256,20 +264,20 @@ def _apply_startup_rules(config: AuthConfig, settings: AppSettings, transport: T
         AnyHttpUrl(oauth2.inbound.audience)
     except ValidationError as exc:
         raise AuthConfigError(
-            f"oauth2.inbound.audience must be an absolute http(s) URL (auth config {path!r}): {exc.error_count()} "
+            f"oauth2.inbound.audience must be an absolute http(s) URL (config {path!r}): {exc.error_count()} "
             "validation issue(s)"
         ) from exc
     _require_https(oauth2.issuer, "oauth2.issuer", path)
     _require_https(oauth2.token_endpoint, "oauth2 token endpoint (derived from oauth2.issuer)", path)
     if settings.base_url and not settings.base_url.startswith("https://"):
         raise AuthConfigError(
-            f"SIEBEL_BASE_URL must be an https URL in mode 'oauth2' (auth config {path!r})"
+            f"SIEBEL_BASE_URL must be an https URL in mode 'oauth2' (config {path!r})"
         )
     if settings.verify_tls is False:
         if config.environment == "prod":
             raise AuthConfigError(
                 "SIEBEL_VERIFY_TLS=false is not allowed in mode 'oauth2' with environment 'prod' "
-                f"(auth config {path!r})"
+                f"(config {path!r})"
             )
         log.warning(
             "SIEBEL_VERIFY_TLS=false in mode 'oauth2' — TLS verification is disabled; "
@@ -277,13 +285,13 @@ def _apply_startup_rules(config: AuthConfig, settings: AppSettings, transport: T
         )
     if settings.demo_enabled:
         raise AuthConfigError(
-            f"SIEBEL_DEMO_ENABLED=true is not compatible with mode 'oauth2' (auth config {path!r})"
+            f"SIEBEL_DEMO_ENABLED=true is not compatible with mode 'oauth2' (config {path!r})"
         )
     if transport == "stdio":
         raise AuthConfigError(
             "mode 'oauth2' is not available on the stdio transport — stdio is a development/test "
             "transport using the SSO header; run mcp-siebel-http behind the OAuth edge instead "
-            f"(auth config {path!r})"
+            f"(config {path!r})"
         )
     if settings.api_token:
         log.warning(
@@ -299,40 +307,46 @@ def _apply_startup_rules(config: AuthConfig, settings: AppSettings, transport: T
 
 
 def load_auth_config(settings: AppSettings, *, transport: Transport = "http") -> AuthRuntime:
-    """Load and validate the auth config; refuse to return on an unsafe state.
+    """Load and validate the ``auth`` section of the consolidated config file
+    (``SIEBEL_CONFIG``); refuse to return on an unsafe state.
 
-    Without ``SIEBEL_AUTH_CONFIG`` the 0.2.2 behaviour is kept (``sso_header``,
-    treated as ``dev``) plus a prominent startup warning, so existing
-    installations stay runnable. With a file, it is parsed once (unknown fields
-    are errors), the ``client_secret_env`` secret is resolved from the
-    environment, and the fail-closed startup rules are applied.
+    Without a file — or a file without an ``auth`` section — the default is
+    ``sso_header`` treated as ``dev``, and the dev-user rule applies (the
+    server refuses to start without ``SIEBEL_SSO_DEV_USER``). With a section,
+    it is parsed once (unknown fields are errors), the ``client_secret_env``
+    secret is resolved from the environment, and the fail-closed startup rules
+    are applied.
     """
-    path = (settings.auth_config_path or "").strip()
-    if not path:
-        log.warning(
-            "SIEBEL_AUTH_CONFIG is not set — running the 0.2.2 behaviour (sso_header mode, "
-            "treated as dev). The SSO header trusts a caller-supplied username; this is for "
-            "evaluation, development and test only, not production."
-        )
-        return _default_runtime()
-    try:
-        raw: Any = json.loads(Path(path).read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise AuthConfigError(f"auth config file not readable ({path!r}): {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise AuthConfigError(f"auth config file is not valid JSON ({path!r}): {exc}") from exc
-    if not isinstance(raw, dict):
-        raise AuthConfigError(f"auth config file must contain a JSON object ({path!r})")
-    # "$schema" is an editor aid, not configuration.
-    raw.pop("$schema", None)
-    try:
-        config = AuthConfig.model_validate(raw)
-    except ValidationError as exc:
-        raise AuthConfigError(f"invalid auth config ({path!r}):\n{_format_validation_error(exc)}") from exc
+    path = config_file_path()
+    auth_section: Any = None
+    if path:
+        try:
+            raw: Any = json.loads(Path(path).read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise AuthConfigError(f"config file not readable ({path!r}): {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise AuthConfigError(f"config file is not valid JSON ({path!r}): {exc}") from exc
+        if not isinstance(raw, dict):
+            raise AuthConfigError(f"config file must contain a JSON object ({path!r})")
+        auth_section = raw.get("auth")
+        if auth_section is not None:
+            if not isinstance(auth_section, dict):
+                raise AuthConfigError(f"the 'auth' section must be a JSON object (config {path!r})")
+            # "$schema" is an editor aid, not configuration.
+            auth_section.pop("$schema", None)
+    if auth_section is None:
+        config = _default_runtime().config
+    else:
+        try:
+            config = AuthConfig.model_validate(auth_section)
+        except ValidationError as exc:
+            raise AuthConfigError(
+                f"invalid 'auth' section (config {path!r}):\n{_format_validation_error(exc)}"
+            ) from exc
     client_secret = None
     # Startup rules first (mode/transport/TLS shape), then the secret: a config
     # that is structurally unsafe must not get as far as touching secrets.
-    _apply_startup_rules(config, settings, transport, path)
+    _apply_startup_rules(config, settings, transport, path or "no config file")
     if config.mode == "oauth2":
-        client_secret = _resolve_client_secret(config, path)
+        client_secret = _resolve_client_secret(config, path or "no config file")
     return AuthRuntime(config=config, client_secret=client_secret)

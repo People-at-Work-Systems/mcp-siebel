@@ -7,15 +7,15 @@ from the process environment (set in ``claude_desktop_config.json`` or
 inherited from the shell).
 
 Required env vars (same as the HTTP server):
-    SIEBEL_BASE_URL   e.g. https://siebel.example.com/siebel/v1.0
-    SIEBEL_SCHEME     https (default: http)
+    SIEBEL_BASE_URL           e.g. https://siebel.example.com/siebel/v1.0
+    SIEBEL_SSO_DEV_USER       the development user the SSO header carries
+                              (stdio is sso_header mode, dev only)
 
 Optional:
-    SIEBEL_MCP_MODE            standalone (default)
-    SIEBEL_SSO_HEADER          SBL_USER (default)
-    SIEBEL_DEFAULT_PAGE_SIZE   20 (default)
+    SIEBEL_DEFAULT_PAGE_SIZE  20 (default)
     SIEBEL_SYSTEM_PROMPT_PATH  override the bundled system prompt file
-    MCP_API_TOKEN              bearer token guard (unset = no auth)
+    SIEBEL_CONFIG             the consolidated JSON config file
+                              (flat settings plus the auth section)
 """
 
 from __future__ import annotations
