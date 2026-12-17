@@ -246,7 +246,7 @@ Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 | Variable | Default | Purpose |
 |---|---|---|
 | `SIEBEL_CONFIG` | *(unset → `sso_header` defaults)* | Path to the one consolidated JSON configuration file — flat settings plus the `auth` section (environment, mode, OAuth2 settings); validated against the bundled JSON schema, read once at startup with fail-closed rules. Alternative on the CLI: `mcp-siebel-http --config <path>`. See [docs/configuration.md](docs/configuration.md). |
-| `MCP_API_TOKEN` | *(unset → no auth)* | Bearer token guard on the HTTP server in `sso_header` mode (ignored in `oauth2` mode). `SIEBEL_API_TOKEN` is an alias for the same guard. |
+| `MCP_API_TOKEN` | *(unset → no auth)* | Bearer token guard on the HTTP server in `sso_header` mode. In `oauth2` mode it guards no tool or MCP route; `/health` and `/metrics` still accept it to show their detail. `SIEBEL_API_TOKEN` is an alias for the same guard. |
 | `SIEBEL_OAUTH_CLIENT_SECRET` | *(empty)* | The confidential client's secret for the downstream token exchange — referenced *by name* from the auth section (`oauth2.downstream.client_secret_env`), never stored in the file. |
 | `SIEBEL_BRAVE_SEARCH_API_KEY` | *(empty)* | Brave Search API key (only used by the `web_search` tool, which is `enabled: false` by default) |
 

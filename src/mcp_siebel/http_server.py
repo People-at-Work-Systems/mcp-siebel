@@ -35,9 +35,10 @@ import json
 import logging
 import time
 import weakref
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -342,7 +343,25 @@ app = FastAPI(
     lifespan=_lifespan,
 )
 
-Instrumentator().instrument(app).expose(app)
+_prometheus_instrumentator = Instrumentator().instrument(app)
+_prometheus_instrumentator.expose(app)
+# /metrics follows the /health detail's privacy rule (health_detail, default
+# private): loopback callers and MCP_API_TOKEN bearers only — a Prometheus
+# scraper on the same host works unchanged. The exposed route is replaced by
+# a guarded one that delegates to the original metrics handler (a sync
+# ``metrics(request) -> Response`` function).
+_metrics_route = next(r for r in app.router.routes if getattr(r, "path", "") == "/metrics")
+_prometheus_metrics: Callable[[Request], Response] = cast(Any, _metrics_route).endpoint
+app.router.routes.remove(_metrics_route)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def guarded_metrics(request: Request) -> Response:
+    if not _health_detail_allowed(request):
+        raise HTTPException(status_code=403, detail="Metrics are private (health_detail=private)")
+    return _prometheus_metrics(request)
+
+
 app.add_middleware(CorrelationMiddleware)
 
 
@@ -429,7 +448,9 @@ async def require_verified_token(request: Request) -> CallerIdentity:
             status_code=403, detail=f"Required scope: {missing[0]}", headers=_challenge_headers()
         )
     request.scope["user"] = AuthenticatedUser(access)
-    request_token_var.set(access)
+    # The verified token is NOT set on request_token_var here — the REST tool
+    # call sets it around registry.call (set/finally-reset, like the
+    # streamable path) so nothing references the token past the response.
     try:
         identity = await _identity_resolver.resolve(request)
     except IdentityRejectedError as exc:
@@ -534,6 +555,16 @@ async def call_tool(tool_name: str, request: ToolCallRequest, raw_request: Reque
         identity = _request_identity(raw_request)
         assert identity is not None  # the oauth2 guard resolved it
         session = _principal_session(identity)
+        # The verified token travels per request (never a session-start
+        # contextvar), so a refresh leads to a fresh exchange on the next
+        # call — the same set/finally-reset dance as the streamable path.
+        access = _request_access_token(raw_request)
+        token = request_token_var.set(access) if access is not None else None
+        try:
+            return await registry.call(tool_name, request.arguments, session)
+        finally:
+            if token is not None:
+                request_token_var.reset(token)
     else:
         session = _dev_rest_session()
     return await registry.call(tool_name, request.arguments, session)
@@ -554,7 +585,9 @@ def _principal_session(identity: CallerIdentity) -> SessionContext:
     """oauth2 mode: the session bound to the caller's principal — a different
     person is a different session, and no session id is ever exchanged."""
     assert _oauth2 is not None  # this helper only runs in oauth2 mode
-    key = "|".join(p or "" for p in identity.principal())
+    # Collision-free (the /mcp path uses a tuple key): the principal's
+    # components may contain any character, so the key encodes them as JSON.
+    key = json.dumps(list(identity.principal()))
 
     def _init(session: SessionContext) -> None:
         session.identity = identity

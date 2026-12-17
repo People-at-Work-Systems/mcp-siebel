@@ -295,8 +295,9 @@ def _apply_startup_rules(config: AuthConfig, settings: AppSettings, transport: T
         )
     if settings.api_token:
         log.warning(
-            "MCP_API_TOKEN/SIEBEL_API_TOKEN is set but mode is 'oauth2' — it is ignored and grants "
-            "nothing; the verified access token decides who may call"
+            "MCP_API_TOKEN/SIEBEL_API_TOKEN is set but mode is 'oauth2' — it guards no tool or "
+            "MCP route (the verified access token decides who may call); /health and /metrics "
+            "still accept it to show their detail"
         )
     if config.environment == "prod" and oauth2.downstream.strategy == "forward":
         log.warning(

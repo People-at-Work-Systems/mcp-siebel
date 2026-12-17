@@ -351,6 +351,34 @@ async def test_parallel_users_keep_personal_visibility(oauth2) -> None:
     assert set(upstream.exchange_subjects) == {"user-a-sub", "user-b-sub"}
 
 
+async def test_principal_session_keys_cannot_collide(oauth2) -> None:
+    """Principal components containing the old key's delimiter must not
+    collapse two different principals into one session — the key is built
+    collision-free, like the /mcp path's tuple key."""
+    from mcp_siebel.identity import CallerIdentity
+
+    hs = oauth2.hs
+    first = hs._principal_session(CallerIdentity(kind="human", client_id="a|b", issuer="c", subject="d"))
+    second = hs._principal_session(CallerIdentity(kind="human", client_id="a", issuer="b|c", subject="d"))
+    assert first is not second
+
+
+async def test_sequential_rest_calls_exchange_each_request_own_token(oauth2) -> None:
+    """The downstream exchange always uses the token of the *current* REST
+    request — never one carried over from an earlier request."""
+    hs, upstream = oauth2.hs, oauth2.upstream
+    args = {"business_object": "Account", "business_component": "Account"}
+    async with _client(hs) as client:
+        for subject in ("user-a-sub", "user-b-sub"):
+            response = await client.post(
+                "/tools/query_records_json",
+                json={"arguments": args},
+                headers={"Authorization": f"Bearer {_token(oauth2.key, subject)}"},
+            )
+            assert response.status_code == 200, response.text
+    assert upstream.exchange_subjects == ["user-a-sub", "user-b-sub"]
+
+
 # --------------------------------------------------------------------------- #
 # Streamable HTTP: the SDK client path, principal binding, DELETE eviction
 # --------------------------------------------------------------------------- #

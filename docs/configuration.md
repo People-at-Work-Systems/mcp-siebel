@@ -46,7 +46,7 @@ not here.
 |---|---|---|---|---|---|
 | `http_host` | `SIEBEL_HTTP_HOST` | `--host` | `0.0.0.0` | any bind address | Behind an edge, bind to the interface only the edge reaches. |
 | `http_port` | `SIEBEL_HTTP_PORT` | `--port` | `8201` | 1 to 65535 | |
-| `health_detail` | `SIEBEL_HEALTH_DETAIL` | | `private` | `private`, `public` | `private`: `/health` shows detail only to loopback or `MCP_API_TOKEN` callers. Do not publish `/health` through a proxy on the same host without `X-Forwarded-For` — the proxy's loopback address would unlock the detail for everyone. |
+| `health_detail` | `SIEBEL_HEALTH_DETAIL` | | `private` | `private`, `public` | `private`: `/health` shows detail only to loopback or `MCP_API_TOKEN` callers — and `/metrics` follows the same rule (loopback or token, 403 for everyone else). Do not publish `/health` or `/metrics` through a proxy on the same host without `X-Forwarded-For` — the proxy's loopback address would unlock them for everyone. |
 
 ### Siebel connection
 
@@ -95,7 +95,7 @@ not here.
 
 | Setting | Env var | Notes |
 |---|---|---|
-| `api_token` | `MCP_API_TOKEN` (alias `SIEBEL_API_TOKEN`) | Bearer guard on the HTTP server in `sso_header` mode. |
+| `api_token` | `MCP_API_TOKEN` (alias `SIEBEL_API_TOKEN`) | Bearer guard on the HTTP server in `sso_header` mode. In `oauth2` mode it guards no tool or MCP route; `/health` and `/metrics` still accept it to show their detail. |
 | `brave_search_api_key` | `SIEBEL_BRAVE_SEARCH_API_KEY` | `web_search` only. |
 | (by name from the auth section) | `SIEBEL_OAUTH_CLIENT_SECRET` | Named by `auth.oauth2.downstream.client_secret_env`. |
 
