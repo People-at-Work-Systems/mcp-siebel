@@ -65,3 +65,14 @@ def test_auth_config_is_dependency_light() -> None:
     modules = _fresh_process_modules("import mcp_siebel.auth_config")
     pulled = [mod for mod in ("fastapi", "prometheus_fastapi_instrumentator", "jwt") if mod in modules]
     assert not pulled, f"auth_config import pulled in heavy deps: {pulled}"
+
+
+def test_prompt_files_ship_with_the_package() -> None:
+    """The guardrail sections live as bundled prompt files and must be part of
+    the package data (the wheel): the system prompt, the scope guardrail and
+    the read-only notice."""
+    from importlib.resources import files
+
+    prompts = files("mcp_siebel") / "prompts"
+    for name in ("siebel-system.md", "scope.md", "read-only.md"):
+        assert prompts.joinpath(name).is_file(), f"prompts/{name} must ship with the package"
