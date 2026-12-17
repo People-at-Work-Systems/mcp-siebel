@@ -4,7 +4,7 @@ All notable changes to mcp-siebel are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — 0.2.3: personal Siebel sign-in (OAuth2), responsibilities, no credential tool
+## [0.2.3] - 2026-12-17 — personal Siebel sign-in (OAuth2), responsibilities, no credential tool
 
 **Breaking changes** (each in bold below):
 
@@ -271,5 +271,6 @@ Initial release. MCP server for Oracle Siebel CRM 26.2+.
 - Demo mode (`SIEBEL_DEMO_ENABLED`) serving sample data without Siebel I/O.
 
 [0.2.1...v0.2.2]: https://github.com/People-at-Work-Systems/mcp-siebel/compare/v0.2.1...v0.2.2
+[0.2.2...v0.2.3]: https://github.com/People-at-Work-Systems/mcp-siebel/compare/v0.2.2...v0.2.3
 [0.2.0...v0.2.1]: https://github.com/People-at-Work-Systems/mcp-siebel/compare/v0.2.0...v0.2.1
 [0.1.0...v0.2.0]: https://github.com/People-at-Work-Systems/mcp-siebel/compare/v0.1.0...v0.2.0

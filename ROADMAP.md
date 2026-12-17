@@ -91,7 +91,7 @@ believes is calling.
   without a token fails instead of running as the anonymous user. See
   Oracle's [Using OAuth with REST Inbound Web
   Services](https://docs.oracle.com/en/applications/siebel/siebel-crm/26.10/szsec/c-Using-OAuth-with-REST-Inbound-Web-Services.html).
-  Planned for 0.2.3.
+  Shipped in 0.2.3.
 - **Siebel SSO header (development and test only).** The server sends the
   configured development user in a trusted header (default `SBL_USER`), and
   Siebel accepts it without checking it with the IdP. Anyone who can reach a
@@ -106,28 +106,28 @@ believes is calling.
 | Attachment download | ✓ | | | | | | |
 | "Scroll all" cursor helper | ✓ | | | | | | |
 | Repository discovery (REST-enabled BO/BC) | ✓ | | | | | | |
-| Employee responsibility names in the caller's Siebel visibility | | ● | | | | | |
-| Signed-in user lookup (`get_signed_in_user`) | | ● | | | | | |
+| Employee responsibility names in the caller's Siebel visibility | | ✓ | | | | | |
+| Signed-in user lookup (`get_signed_in_user`) | | ✓ | | | | | |
 | Batch / multi-BC tool | | | | | | | ● |
 | **Identity** | | | | | | | |
-| Consolidated JSON configuration file (incl. auth section) | | ● | | | | | |
-| Pluggable inbound identity hook | | ● | | | | | |
-| Edge-forwarded access token, verified by the server | | ● | | | | | |
-| Per-user Siebel OAuth token (token exchange or forward) | | ● | | | | | |
-| Sessions created by the transport; `authenticate` tool removed | | ● | | | | | |
-| Streamable HTTP transport for production | | ● | | | | | |
+| Consolidated JSON configuration file (incl. auth section) | | ✓ | | | | | |
+| Pluggable inbound identity hook | | ✓ | | | | | |
+| Edge-forwarded access token, verified by the server | | ✓ | | | | | |
+| Per-user Siebel OAuth token (token exchange or forward) | | ✓ | | | | | |
+| Sessions created by the transport; `authenticate` tool removed | | ✓ | | | | | |
+| Streamable HTTP transport for production | | ✓ | | | | | |
 | Host-side sign-in consistent with OAuth2 | | | ● | | | | |
 | Server-side PKCE sign-in without an edge | | | | | | | ○ |
 | Service-account access for approved machine workloads | | | | | | | ○ |
 | **Guardrails** | | | | | | | |
-| Simple guardrails in the server (Siebel-only scope, read-only notice) | | ● | | | | | |
+| Simple guardrails in the server (Siebel-only scope, read-only notice) | | ✓ | | | | | |
 | Extended guardrails in the harness | | | ● | | | | |
 | **Customer-test fixes** | | | | | | | |
-| MCP tool annotations (`readOnlyHint`, `destructiveHint`) | | ● | | | | | |
-| `describe_repository` on Siebel 26.x | | ● | | | | | |
-| `calculate_date` weeks, months, quarters, years, ranges | | ● | | | | | |
-| `sort_spec` normalisation; actionable Siebel error texts | | ● | | | | | |
-| Private `/health` detail; configurable bind address and port | | ● | | | | | |
+| MCP tool annotations (`readOnlyHint`, `destructiveHint`) | | ✓ | | | | | |
+| `describe_repository` on Siebel 26.x | | ✓ | | | | | |
+| `calculate_date` weeks, months, quarters, years, ranges | | ✓ | | | | | |
+| `sort_spec` normalisation; actionable Siebel error texts | | ✓ | | | | | |
+| Private `/health` detail; configurable bind address and port | | ✓ | | | | | |
 | **Harness** | | | | | | | |
 | Browser chat interface, separate from the server | | | ● | | | | |
 | Gateway functions (sign-in, per-user MCP connection) | | | ● | | | | |
@@ -167,6 +167,8 @@ believes is calling.
   is actually exposed.
 
 ## 0.2.3 — Personal sign-in (OAuth2), employee responsibilities, no credential tool
+
+**Shipped in 0.2.3** — see [`CHANGELOG.md`](CHANGELOG.md).
 
 **Required outcome.** Every eligible Siebel user signs in through the
 organization's OAuth edge and uses mcp-siebel with their own Siebel identity.
