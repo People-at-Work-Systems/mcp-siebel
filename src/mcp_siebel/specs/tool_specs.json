@@ -597,6 +597,21 @@
         "additionalProperties": false
       }
     },
+    "get_signed_in_user": {
+      "description": "Report which Siebel user this connection acts as. Sign-in is handled by the client, so no call is needed before other tools. Call it only when the user asks who they are signed in as.",
+      "kind": "python",
+      "enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "handler": "mcp_siebel.handlers.whoami:_get_signed_in_user",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
     "list_business_objects": {
       "description": "List all Siebel Business Objects available through the REST API. Call this when you do not know the exact Business Object name; never guess it. If no Business Object matches the kind of record the user asked for, that data is not available through this connection: say so. Do not answer from another Business Object instead, even one with similar fields, and do not relabel its records as the kind the user asked for.",
       "kind": "bc_describe",

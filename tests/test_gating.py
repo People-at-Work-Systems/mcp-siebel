@@ -76,7 +76,8 @@ def test_list_tools_hides_disabled_tools_by_default() -> None:
     names = _names(reg)
     assert not (names & DISABLED_BY_DEFAULT), f"disabled tools visible: {names & DISABLED_BY_DEFAULT}"
     assert "query_data" in names
-    assert len(names) == 20
+    assert "get_signed_in_user" in names
+    assert len(names) == 21
 
 
 def test_bundled_spec_marks_the_seven_disabled() -> None:

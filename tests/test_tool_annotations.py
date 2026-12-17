@@ -42,6 +42,7 @@ READ_ONLY = {
     "siebel_usage_guide",
     "download_attachment",
     "get_employee_responsibilities",
+    "get_signed_in_user",
     "web_search",
 }
 WRITES = {
