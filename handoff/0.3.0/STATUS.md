@@ -7,7 +7,7 @@ part).
 | WP | Title | Status | Commits | Date | Handoff |
 |---|---|---|---|---|---|
 | WP0 | Prerequisites on main, branch, handoff files | done | `efb091b` (fast-forwarded into `main`), `74a8da3` (`main`), `chore(handoff): WP0 handoff` (this commit, on the branch) | 2026-12-17 | `WP0-handoff.md` |
-| WP1 | Skeleton: `harness/` layout, backend package with config and health, frontend skeleton with i18n and Tailwind, Makefile targets, separation tests | open | | | |
+| WP1 | Skeleton: `harness/` layout, backend package with config and health, frontend skeleton with i18n and Tailwind, Makefile targets, separation tests | done | `dd46ad0`, `f186cc2`, `aee6ac7` | 2026-12-17 | `WP1-handoff.md` |
 | WP2 | Container stack: Traefik (mkcert + ACME), Keycloak + Postgres + setup, example realm and partial-import file, mcp-siebel image/config, Siebel mock moved and extended, `dev/edge-sandbox` removed | open | | | |
 | WP3 | BFF authentication and session store | open | | | |
 | WP4 | MCP client, LLM providers, agent loop, streaming API, conversation storage | open | | | |
