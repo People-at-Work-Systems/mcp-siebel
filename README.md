@@ -175,6 +175,8 @@ parameter tables, the `auth` section and the fail-closed startup rules;
 [`config.prod.example.json`](config.prod.example.json) are complete,
 commented examples.
 Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
+For the identity team: the Keycloak objects a deployment needs and how each
+maps to the configuration keys — [docs/keycloak-integration.md](docs/keycloak-integration.md).
 
 ### Connection
 

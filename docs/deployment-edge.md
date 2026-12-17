@@ -65,6 +65,14 @@ authorization itself, turn that off (`publish_resource_metadata: false`).
 
 ## Keycloak steps (test realm — placeholders only)
 
+The client IDs below are examples. `mcp-siebel` is the example ID of the
+**server's own confidential client** — the one configured as
+`auth.oauth2.downstream.client_id` — and it must match the Keycloak client
+your deployment creates, whatever you name it. The complete list of objects
+(K1–K9), the settings per object, the verification steps and the
+troubleshooting table live in the guide for identity teams:
+[docs/keycloak-integration.md](keycloak-integration.md).
+
 1. Client `mcp-siebel` (confidential): target audience of the inbound token
    and the requesting client of the token exchange. Enable **standard token
    exchange**, no refresh tokens from the exchange.

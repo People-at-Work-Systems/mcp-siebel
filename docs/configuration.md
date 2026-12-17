@@ -142,7 +142,7 @@ flat `sso_dev_user` key) — never from a tool argument or an inbound header.
 | Field | Meaning |
 |---|---|
 | `token_header` | `Authorization` (Bearer) or the name of a forwarding header whose raw value is the token. |
-| `audience` | The audience this server accepts (an absolute http(s) URL — it is compared as the RFC 8707 resource and published in RFC 9728 metadata). ID tokens and tokens for other audiences are rejected. |
+| `audience` | The audience this server accepts (an absolute http(s) URL — it is compared as the RFC 8707 resource and published in RFC 9728 metadata). ID tokens and tokens for other audiences are rejected. It must match the audience mapper (*Included Custom Audience*) of the Keycloak client scope that puts it into user tokens — see [docs/keycloak-integration.md](keycloak-integration.md). |
 | `required_scopes` | Every scope listed must be present in the token. |
 | `clock_skew_seconds` | Leeway for `exp`/`nbf`, default 30. |
 | `jwks_cache_seconds` | JWKS cache lifetime, default 300. An unknown `kid` forces one rate-limited reload — rotated keys show up, floods don't hammer the IdP. |
@@ -160,11 +160,20 @@ flat `sso_dev_user` key) — never from a tool argument or an inbound header.
 On any exchange/verification failure there is **no fallback**: no SSO header,
 no shared account, no technical user — the Siebel call simply does not happen.
 
+`client_id` is the **server's own confidential client** at the IdP — the
+requesting client of the token exchange. `mcp-siebel` in
+[`config.prod.example.json`](../config.prod.example.json) is the example ID
+of that Keycloak client, not a name baked into the server; it must match the
+Keycloak client the deployment creates, under whatever name. `audience`
+likewise names the Keycloak client used as the exchange target (`siebel-rest`
+in the example). The full list of Keycloak objects and how each maps to these
+keys is in [docs/keycloak-integration.md](keycloak-integration.md).
+
 ### `oauth2.identity`
 
 | Field | Meaning |
 |---|---|
-| `login_claim` | Claim used for display and the responsibility self-lookup only (`preferred_username` by default). Which Siebel user acts is decided by Siebel from the introspected token, never by this claim. |
+| `login_claim` | Claim used for display and the responsibility self-lookup only (`preferred_username` by default). Which Siebel user acts is decided by Siebel from the introspected token, never by this claim. In a Keycloak deployment the claim typically carries the Siebel login through a user-attribute mapper (`siebel_user`) — see [docs/keycloak-integration.md](keycloak-integration.md). |
 | `resolver` | Optional `module:attr` to a host-supplied inbound identity resolver. In `oauth2` mode verification always runs before it, so a custom resolver can only remap claims. |
 
 ## Startup rules (fail closed)
