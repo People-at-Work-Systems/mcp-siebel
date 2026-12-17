@@ -1,0 +1,262 @@
+{
+  "realm": "siebel-example",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "siebel-reader",
+        "description": "Read-only Siebel tools in the harness"
+      },
+      {
+        "name": "siebel-writer",
+        "description": "Plus write tools, each with confirmation"
+      },
+      {
+        "name": "harness-admin",
+        "description": "Plus the harness audit view"
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "roles",
+      "description": "Realm roles claim (realm_access.roles) \u2014 the harness reads it for the role-to-tool policy (K9). Imported realms do not get the standard scopes automatically, so this replicates the built-in 'roles' scope.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "foo",
+            "access.token.claim": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true"
+          }
+        },
+        {
+          "name": "audience resolve",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-resolve-mapper",
+          "consentRequired": false,
+          "config": {
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "mcp:siebel",
+      "description": "Puts the mcp-siebel audience into user tokens (K2)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-mcp-url",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "https://mcp.<domain>/mcp",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-mcp-siebel-client",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "mcp-siebel",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "siebel-user",
+      "description": "Carries the Siebel login into tokens (K7)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "siebel-user-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "siebel_user",
+            "claim.name": "siebel_user",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "data",
+      "description": "Siebel REST scope for the /data path segment (K8)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "service",
+      "description": "Siebel REST scope for the /service path segment (K8)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "workspace",
+      "description": "Siebel REST scope for the repository API (K8) \u2014 only needed for describe_repository; NOT a default scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "mcp-siebel",
+      "description": "K1 \u2014 the MCP server's own confidential client (token exchange requester)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {
+        "standard.token.exchange.enabled": "true"
+      },
+      "defaultClientScopes": [
+        "siebel-user",
+        "data",
+        "service"
+      ]
+    },
+    {
+      "clientId": "siebel-rest",
+      "description": "K3 \u2014 Siebel target client; only the audience of the exchange, no login flows",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": []
+    },
+    {
+      "clientId": "siebel-introspect",
+      "description": "K4 \u2014 introspection client used by Siebel AI (the mock uses it too)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": []
+    },
+    {
+      "clientId": "harness",
+      "description": "K5 \u2014 the harness browser chat (BFF, authorization code + PKCE)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://chat.<domain>/auth/callback"
+      ],
+      "webOrigins": [
+        "https://chat.<domain>"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://chat.<domain>"
+      },
+      "defaultClientScopes": [
+        "roles",
+        "mcp:siebel",
+        "siebel-user"
+      ]
+    },
+    {
+      "clientId": "mcp-chatgpt",
+      "description": "K6 \u2014 ChatGPT connector client (confidential, client_secret_basic); redirect URIs follow the product",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://chatgpt.com/aip/oauth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {},
+      "defaultClientScopes": [
+        "roles",
+        "mcp:siebel",
+        "siebel-user"
+      ]
+    },
+    {
+      "clientId": "mcp-desktop",
+      "description": "K6 \u2014 desktop MCP clients (mcp-remote etc.), public with PKCE",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:8925/callback",
+        "http://localhost:8925/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "roles",
+        "mcp:siebel",
+        "siebel-user"
+      ]
+    }
+  ]
+}
