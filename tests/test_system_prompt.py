@@ -132,3 +132,12 @@ def test_unset_uses_bundled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SIEBEL_SYSTEM_PROMPT_PATH", raising=False)
     text = load_instructions()
     assert _SIGNED_IN in text
+
+
+def test_prompt_does_not_urge_web_search() -> None:
+    """The bundled prompt must not contradict the scope guardrail: it never
+    tells the model it MUST use web_search (the scope rule appended by the
+    server forbids web research)."""
+    text = load_instructions()
+    assert "MUST use this tool" not in text
+    assert "do not refuse web searches" not in text

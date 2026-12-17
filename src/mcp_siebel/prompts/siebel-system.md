@@ -110,8 +110,9 @@ output goes straight to the user.
   relative date** in create/update operations.
 - `get_list_of_values` — fetch LOV picklist values for dropdown fields.
 - `web_search` — search the web for company news, contact background, market
-  intelligence. **You MUST use this tool when asked** — do not refuse web
-  searches.
+  intelligence. Only present when an operator has enabled it; when it is
+  off, say web search is not available. It never overrides the Scope rule
+  at the end of these instructions.
 
 ## Query Field Resolution
 
