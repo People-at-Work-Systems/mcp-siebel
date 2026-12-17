@@ -16,7 +16,8 @@ and calls mcp-siebel over the REST surface is an edge in this sense as well.
 
 ## What the edge must do
 
-Depends on the Siebel-side mode (see `docs/auth-config.md`):
+Depends on the Siebel-side mode (see the `auth` section in
+[docs/configuration.md](configuration.md)):
 
 - **oauth2 mode** — forward the person's **access token** (`Authorization:
   Bearer …` or a configured forwarding header). An identity header without
@@ -27,8 +28,9 @@ Depends on the Siebel-side mode (see `docs/auth-config.md`):
   browser-cookie login (e.g. oauth2-proxy's default mode) is **not** enough
   for MCP clients such as Claude Desktop or `mcp-remote` — they present
   Bearer tokens, so the edge must run in bearer/forward-auth mode.
-- **sso_header mode** (dev only) — a username header is enough (via the
-  `authenticate` tool or a configured dev-edge header).
+- **sso_header mode** (dev only) — the server acts as the one configured
+  development user (`SIEBEL_SSO_DEV_USER`); no inbound identity is needed or
+  accepted.
 
 If the edge passes MCP discovery through to the server, mcp-siebel publishes
 its RFC 9728 protected-resource metadata (`/.well-known/oauth-protected-resource/mcp`)
@@ -115,3 +117,13 @@ whole path — edge login → token verification → exchange → protected Sieb
 read as two users — can be exercised locally before any customer session.
 It is a test/dev aid only: nothing in it is part of the server package, and
 no productive realm exports are included.
+
+## `/health` behind a proxy
+
+`/health` needs no token: with the default `health_detail: private`, its
+detail (auth mode, environment, sessions, spec state) is shown only to
+loopback callers or holders of `MCP_API_TOKEN`. Do not publish `/health`
+through a proxy on the same host without `X-Forwarded-For` — the proxy's
+own loopback address would unlock the detail for everyone. Either keep
+`/health` off the proxy, pass the real client address through, or set
+`health_detail: private` and verify the setup with a request from outside.

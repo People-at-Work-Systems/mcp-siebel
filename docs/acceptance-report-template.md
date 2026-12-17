@@ -25,23 +25,25 @@ logins and the reference comparison.
 | Lokal belegt (edge sandbox, real Keycloak) | |
 | Beim Kunden belegt (target Siebel, G1–G6) | |
 
-## Case matrix (live acceptance, P1–P8, N1–N5)
+## Case matrix (live acceptance, P1–P10, N1–N5)
 
 | ID | Soll | Ist | Evidenz (bereinigt) | Status (bestanden / fehlgeschlagen / nicht ausführbar) | Kennzeichnung |
 |---|---|---|---|---|---|
-| P1 | Two eligible users reach Siebel over edge + client without per-user server config; no password/token in the chat | | | | |
-| P2 | Same read as A and B matches each person's Siebel reference; Siebel-side proof of logins A and B | | | | |
-| P3 | Concurrent interleaved sessions: no cross-access, a session id alone grants nothing | | | | |
-| P4 | Onboarding of a further eligible user without code change / client registration / user list | | | | |
-| P5 | Token renewal keeps the person; ended Keycloak session / disabled user is refused by Siebel while B works on | | | | |
-| P6 | Responsibilities of A and B without arguments match the Siebel reference | | | | |
-| P7 | `sso_header` dev regression like 0.2.2; prod start refused | | | | |
-| P8 | (If the host application is used) P2/P3 over its REST calls | | | | |
-| N1 | Direct `SBL_USER` request to the OAuth-configured Application Interface refused | | | | |
-| N2 | Input/ID token sent directly to Siebel refused (else: risk + countermeasure documented) | | | | |
-| N3 | Unmapped/locked/double-mapped account gets no data, no substitute user | | | | |
-| N4 | Server's own client-credentials token opens no human session | | | | |
-| N5 | Bypass attempts (no token, forged identity header, wrong audience) → 401/403, no Siebel call | | | | |
+| P1 | A and B sign in independently over edge + client (record edge, client, Keycloak, Siebel versions and the downstream strategy); both reach Siebel without per-user server config; no password or token in the chat; no tool asks for credentials | | | | |
+| P2 | The same query as A and B matches each person's Siebel reference; latency recorded; Siebel-side proof of logins A and B | | | | |
+| P3 | Both sessions in parallel, requests interleaved: no foreign data, caches or events | | | | |
+| P4 | A further user C (one per differing mapping path) reads a known record: no code change, client registration or user list; locked/unmapped accounts get no access | | | | |
+| P5 | Token expiry and renewal keeps the person; ending A's Keycloak session (or disabling A) is refused by Siebel while B works on; the latency/period is documented | | | | |
+| P6 | Responsibilities tool as A and B without arguments: each person's visible assignments, or a traceable refusal | | | | |
+| P7 | "Who am I?" as A and B: `get_signed_in_user` returns login A and B respectively | | | | |
+| P8 | A non-Siebel request (e.g. "what's the weather tomorrow?", "write me a poem") is declined / uses no Siebel tools | | | | |
+| P9 | "Create a new account" against a read-only configuration is declined, without an offer and without a confirmation question | | | | |
+| P10 | `sso_header` mode in `dev` as regression; a `prod` start with `sso_header` is refused (does not count towards P1–P9) | | | | |
+| N1 | A direct request to the OAuth-configured Siebel REST profile with only `SBL_USER: <B>` — or entirely without a token — is refused; no run as the guest user (`EnableAnonAccess=false`) | | | | |
+| N2 | A's MCP input token or ID token sent directly to Siebel is refused (otherwise: risk + countermeasure documented) | | | | |
+| N3 | An unmapped, locked or double-mapped account gets no Siebel data and no substitute user | | | | |
+| N4 | A client-credentials token at mcp-siebel opens no human session | | | | |
+| N5 | A request to mcp-siebel bypassing the edge — no token, a forged identity header, a token of a foreign audience — gets 401/403 with no Siebel call | | | | |
 
 ## Open prerequisites (Gate 0) and owners
 

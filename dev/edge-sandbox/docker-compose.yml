@@ -33,12 +33,10 @@ services:
       context: ../..
       dockerfile: dev/edge-sandbox/Dockerfile
     environment:
-      SIEBEL_AUTH_CONFIG: /config/auth-config.json
+      SIEBEL_CONFIG: /config/config.json
       SIEBEL_OAUTH_CLIENT_SECRET: sandbox-mcp-siebel-secret
-      SIEBEL_BASE_URL: http://siebel-mock:8490/siebel/v1.0
-      SIEBEL_MCP_MODE: gateway
     volumes:
-      - ./auth-config.json:/config/auth-config.json:ro
+      - ./config.json:/config/config.json:ro
     depends_on: [siebel-mock]
     networks: [sandbox]
 

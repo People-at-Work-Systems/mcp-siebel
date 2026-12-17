@@ -32,7 +32,7 @@ The stdio server is the default and needs no extra deps. The HTTP/SSE server
 | Var | Required | Purpose |
 |---|---|---|
 | `SIEBEL_BASE_URL` | **yes** | Siebel REST endpoint, e.g. `https://siebel.example.com/siebel/v1.0` |
-| `SIEBEL_MCP_MODE` | no | `standalone` (default — the server authenticates each user) or `gateway` (SSO header proxy) |
+| `SIEBEL_SSO_DEV_USER` | **yes** (stdio) | The Siebel user the server acts as — stdio is `sso_header` mode (dev only); no tool takes a username. Set via env, `.env`, or the `sso_dev_user` key of the config file. |
 | `SIEBEL_TOOLS_SPEC_PATH` | no | Override the bundled tool spec (see [tool-specs.md](tool-specs.md)) |
 | `SIEBEL_TOOLS_SPEC_WATCH` | no | `true` (default) — hot-reload spec edits; `false` to rely on the lazy mtime check |
 | `MCP_API_TOKEN` | no | Bearer-token guard on the HTTP/SSE server (unset = no auth). `SIEBEL_API_TOKEN` is an alias for the same guard. |
@@ -65,7 +65,7 @@ File: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS);
       "command": "/Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_MCP_MODE": "standalone",
+        "SIEBEL_SSO_DEV_USER": "DEVUSER",
         "SIEBEL_TOOLS_SPEC_PATH": "/Users/you/mcp-siebel-test/tool_specs.json",
         "SIEBEL_TOOLS_SPEC_WATCH": "true"
       }
@@ -94,7 +94,7 @@ claude mcp add siebel -- /Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel
       "command": "/Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_MCP_MODE": "standalone",
+        "SIEBEL_SSO_DEV_USER": "DEVUSER",
         "SIEBEL_TOOLS_SPEC_PATH": "/Users/you/mcp-siebel-test/tool_specs.json",
         "SIEBEL_TOOLS_SPEC_WATCH": "true"
       }
@@ -114,7 +114,7 @@ File: `~/.cursor/mcp.json` (user) or `.cursor/mcp.json` (project).
       "command": "/Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_MCP_MODE": "standalone",
+        "SIEBEL_SSO_DEV_USER": "DEVUSER",
         "SIEBEL_TOOLS_SPEC_PATH": "/Users/you/mcp-siebel-test/tool_specs.json",
         "SIEBEL_TOOLS_SPEC_WATCH": "true"
       }
@@ -137,7 +137,7 @@ support (also consumed by Copilot Chat) uses a `servers` map with an explicit
       "command": "/Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_MCP_MODE": "standalone",
+        "SIEBEL_SSO_DEV_USER": "DEVUSER",
         "SIEBEL_TOOLS_SPEC_PATH": "/Users/you/mcp-siebel-test/tool_specs.json",
         "SIEBEL_TOOLS_SPEC_WATCH": "true"
       }
@@ -159,7 +159,7 @@ Desktop.
       "command": "/Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_MCP_MODE": "standalone",
+        "SIEBEL_SSO_DEV_USER": "DEVUSER",
         "SIEBEL_TOOLS_SPEC_PATH": "/Users/you/mcp-siebel-test/tool_specs.json",
         "SIEBEL_TOOLS_SPEC_WATCH": "true"
       }
@@ -179,7 +179,7 @@ File: `~/.config/zed/settings.json` under `context_servers`:
       "command": "/Users/you/Development/mcp-siebel/.venv/bin/mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_MCP_MODE": "standalone",
+        "SIEBEL_SSO_DEV_USER": "DEVUSER",
         "SIEBEL_TOOLS_SPEC_PATH": "/Users/you/mcp-siebel-test/tool_specs.json",
         "SIEBEL_TOOLS_SPEC_WATCH": "true"
       }
@@ -204,9 +204,9 @@ mcp-siebel-http   # listens on 0.0.0.0:8201; MCP SSE stream at /sse
 stream at `/sse` is served. In `oauth2` mode (personal sign-in, 0.2.3) the
 MCP transport is **Streamable HTTP at `/mcp`**, every request needs the
 verified bearer token from your OAuth edge, and the legacy SSE endpoints are
-not served. Configure the mode with `SIEBEL_AUTH_CONFIG`
-([docs/auth-config.md](auth-config.md)); the edge setup is in
-[docs/deployment-edge.md](deployment-edge.md). `mcp-remote` version `x.y.z`
+not served. Configure the mode in the `auth` section of the configuration
+file (`SIEBEL_CONFIG`, see [docs/configuration.md](configuration.md)); the
+edge setup is in [docs/deployment-edge.md](deployment-edge.md). `mcp-remote` version `x.y.z`
 or newer is required for the Streamable HTTP + OAuth flow; pin the version
 you tested (no compatibility promise for untested clients).
 

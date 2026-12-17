@@ -47,10 +47,11 @@ Get-FileHash C:\mcp-siebel\service\mcp-siebel-svc.exe -Algorithm SHA256
   <description>MCP server for Siebel CRM</description>
 
   <executable>C:\mcp-siebel\.venv\Scripts\mcp-siebel-http.exe</executable>
-  <arguments>--config C:\mcp-siebel\config\server-config.json --auth-config C:\mcp-siebel\config\auth-config.json</arguments>
+  <arguments>--config C:\mcp-siebel\config\config.json</arguments>
   <workingdirectory>C:\mcp-siebel\config</workingdirectory>
 
-  <!-- Secrets only. Everything else goes in server-config.json. -->
+  <!-- Secrets only. Everything else — including the auth section — goes in
+       config.json. -->
   <env name="SIEBEL_OAUTH_CLIENT_SECRET" value="..."/>
   <env name="PYTHONUNBUFFERED" value="1"/>
 
@@ -70,10 +71,12 @@ Get-FileHash C:\mcp-siebel\service\mcp-siebel-svc.exe -Algorithm SHA256
 </service>
 ```
 
-`server-config.json` holds `base_url`, `ca_bundle`, `http_host`, `http_port`
-and any tuning. Start from
-[`server-config.example.json`](../server-config.example.json); every key is
-described in [configuration.md](configuration.md).
+`config.json` is the one consolidated configuration file: `base_url`,
+`ca_bundle`, `http_host`, `http_port`, any tuning, and the `auth` section that
+selects the Siebel-side auth mode. Start from
+[`config.prod.example.json`](../config.prod.example.json) (or
+[`config.dev.example.json`](../config.dev.example.json) for a dev box); every
+key is described in [configuration.md](configuration.md).
 
 Secrets in the XML are readable by anyone who can read the file. Restrict the
 file's ACL to Administrators and the service account, or set the secret as a
@@ -128,6 +131,6 @@ errors go to `*.err.log`. WinSW's own log is `*.wrapper.log`. While the service
 runs, Explorer shows 0 bytes for the open log files; the content is there and
 `Get-Content` reads it.
 
-Settings are read at startup. After changing `server-config.json`,
-`auth-config.json` or the XML, restart the service. The tool spec is the
-exception: edits to it are hot-reloaded.
+Settings are read at startup. After changing `config.json` or the XML,
+restart the service. The tool spec is the exception: edits to it are
+hot-reloaded.

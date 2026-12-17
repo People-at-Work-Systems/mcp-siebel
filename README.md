@@ -4,7 +4,8 @@ An [MCP](https://modelcontextprotocol.io/) server for **Oracle Siebel CRM 26.2+*
 Exposes Siebel REST as MCP tools — querying, creating, updating, and deleting
 records; LOV and repository metadata; aggregations; attachments; date math; and
 web search — over two transports: **stdio** (for Claude Desktop and other stdio
-MCP clients) and **HTTP/SSE** (for remote clients).
+MCP clients; development and test) and **HTTP** (Streamable HTTP for production
+behind an OAuth edge, plus a legacy SSE variant for development).
 
 ## Status & disclaimer
 
@@ -33,26 +34,22 @@ Planned direction (not a commitment): [ROADMAP.md](ROADMAP.md).
   interface).
 - Network access from this server to the Siebel REST endpoint
   (`SIEBEL_BASE_URL`, or `SIEBEL_HOST` + `SIEBEL_SCHEME`).
-- A Siebel identity — one of two modes, selected by the auth config
-  (`SIEBEL_AUTH_CONFIG`, see [docs/auth-config.md](docs/auth-config.md)):
-  **SSO header** auth (`SIEBEL_SSO_HEADER`, default `SBL_USER`; evaluation,
-  development and test only) or **personal sign-in** (`oauth2` mode: the OAuth
-  edge forwards the user's verified token; every Siebel call runs with that
-  person's visibility — production).
+- A Siebel identity — one of two modes, selected by the `auth` section of the
+  configuration file (`SIEBEL_CONFIG`, see
+  [docs/configuration.md](docs/configuration.md)): **SSO header** auth
+  (`sso_header` mode: the server acts as the one configured development user,
+  `SIEBEL_SSO_DEV_USER`; development and test only) or **personal sign-in**
+  (`oauth2` mode: the OAuth edge forwards the user's verified token; every
+  Siebel call runs with that person's visibility — production).
 - The business objects/components the tools query must be **REST-enabled** and
   accessible to that identity.
-- An **auth-probe BO/BC** (`SIEBEL_PROBE_BUSINESS_OBJECT` /
-  `SIEBEL_PROBE_BUSINESS_COMPONENT`, default `Account`/`Account`) that is
-  REST-enabled **and** not readable by a bogus/guest identity — `authenticate`
-  uses it to validate the SSO header. Override per instance if `Account` is
-  guest-readable on your Siebel.
 - *(Optional)* a **Brave Search API key** (`SIEBEL_BRAVE_SEARCH_API_KEY`).
   `web_search` is `enabled: false` in the bundled spec — flip `enabled: true`
   on its entry in an override spec (`SIEBEL_TOOLS_SPEC_PATH`) to turn it on. It
   sends free text to an outside service, so it stays off by default.
-- *(Optional)* a **bearer token** (`MCP_API_TOKEN`) to guard the HTTP/SSE
-  server in `sso_header` mode. In `oauth2` mode it is ignored — the verified
-  access token decides who may call.
+- *(Optional)* a **bearer token** (`MCP_API_TOKEN`) to guard the HTTP server in
+  `sso_header` mode. In `oauth2` mode it is ignored — the verified access
+  token decides who may call.
 
 ## Install
 
@@ -90,7 +87,10 @@ uv tool install mcp-siebel --from git+https://github.com/People-at-Work-Systems/
 > VS Code + Copilot, Cline, Zed, and ChatGPT (remote) live in
 > [docs/mcp-clients.md](docs/mcp-clients.md).
 
-## Quick start — stdio (Claude Desktop)
+## Quick start — stdio (Claude Desktop; development and test)
+
+stdio is a development/test transport: it always runs in `sso_header` mode as
+the one configured development user — no tool takes a username or password.
 
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
@@ -101,44 +101,37 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
       "command": "mcp-siebel",
       "env": {
         "SIEBEL_BASE_URL": "https://siebel.example.com/siebel/v1.0",
-        "SIEBEL_SCHEME": "https"
+        "SIEBEL_SSO_DEV_USER": "DEVUSER"
       }
     }
   }
 }
 ```
 
-**Security note (SSO header mode).** Up to and including 0.2.2 there is one
-sign-in mode: the `authenticate` tool sets the caller-supplied username in a
-trusted SSO header (`SIEBEL_SSO_HEADER`, default `SBL_USER`) and Siebel accepts
-it without verifying it against an IdP — the password is only checked for
-presence, never against Siebel. That mode is for **evaluation, development and
-test only**: anyone who can reach the server (or knows the API token) can act
-as any Siebel user. In 0.2.3 it is explicitly labelled `sso_header` and refused
-in `environment: prod`.
+**Security note (SSO header mode).** The server sends the configured
+development user (`SIEBEL_SSO_DEV_USER`) in a trusted header
+(`auth.sso_header.header_name`, default `SBL_USER`) and Siebel accepts it
+without verifying it against an IdP. That mode is for **development and test
+only**: anyone who can reach a Siebel endpoint that trusts the header can act
+as any Siebel user. It is refused in `environment: prod`.
 
-**Personal sign-in (oauth2 mode, 0.2.3).** For production, mcp-siebel runs
-behind your OAuth edge (Keycloak + reverse proxy, oauth2-proxy, a gateway, or
-a host application). Every request carries the user's verified access token;
-the server checks it itself and obtains a per-user Siebel token (token exchange
+**Personal sign-in (oauth2 mode).** For production, mcp-siebel runs behind
+your OAuth edge (Keycloak + reverse proxy, oauth2-proxy, a gateway, or a host
+application). Every request carries the user's verified access token; the
+server checks it itself and obtains a per-user Siebel token (token exchange
 or forward), and every downstream Siebel call runs with that person's
-visibility and permissions. Configure it with a JSON auth file — see
-[`docs/auth-config.md`](docs/auth-config.md) and
+visibility and permissions. Configure it in the `auth` section of the
+configuration file — see [`docs/configuration.md`](docs/configuration.md) and
 [`docs/deployment-edge.md`](docs/deployment-edge.md). On Windows, run the HTTP
 server as a service: [`docs/windows-service.md`](docs/windows-service.md).
 
-Without an auth config the 0.2.2 behaviour stays: in `sso_header` mode the
-first tool to call is `authenticate` with the user's Siebel username and
-password; it returns a `session_id` that every subsequent tool call takes as
-its `session_id` argument.
-
-## HTTP/SSE mode
+## HTTP mode
 
 Run the server (requires the `[http]` extra):
 
 ```bash
 mcp-siebel-http          # uvicorn on 0.0.0.0:8201
-mcp-siebel-http --auth-config /path/to/auth-config.json
+mcp-siebel-http --config /path/to/config.json
 ```
 
 Two transports, chosen by the auth mode:
@@ -163,21 +156,24 @@ Two transports, chosen by the auth mode:
 - **Legacy SSE (`GET /sse`, `POST /messages/`)** — served in `sso_header` mode
   only (never in `oauth2` mode).
 
-REST surface (host applications; request/response shape unchanged in both
-modes): `GET /health`, `GET /tools`, `POST /tools/{name}`, `POST /sessions`,
-`GET /sessions/{id}`, `GET /tools/events`. In `oauth2` mode every protected
+REST surface for host applications: `GET /health`, `GET /tools`,
+`POST /tools/{name}`, `GET /tools/events`. The body of `POST /tools/{name}`
+carries only `arguments` — sessions are created by the server for the
+resolved caller and never passed or returned. In `oauth2` mode every protected
 route needs the verified bearer token; `MCP_API_TOKEN` alone grants nothing.
 
 ## Configuration
 
 Config comes from environment variables (`SIEBEL_` prefix; `MCP_API_TOKEN`
-guards the HTTP server if set), a `.env` file, or a flat JSON file named by
+guards the HTTP server if set), a `.env` file, or one flat JSON file named by
 `SIEBEL_CONFIG` / `mcp-siebel-http --config <path>`, in that order of
-precedence. Secrets stay in the environment; the JSON file refuses them.
-[docs/configuration.md](docs/configuration.md) is the complete parameter table
-(JSON key, env var, CLI flag, default, range);
-[`server-config.example.json`](server-config.example.json) has every key at its
-default. The tables below cover the common variables.
+precedence. The file also holds the `auth` section (Siebel-side auth mode and
+OAuth2 settings). Secrets stay in the environment; the JSON file refuses them.
+[docs/configuration.md](docs/configuration.md) is the complete reference —
+parameter tables, the `auth` section and the fail-closed startup rules;
+[`config.dev.example.json`](config.dev.example.json) and
+[`config.prod.example.json`](config.prod.example.json) are complete,
+commented examples.
 Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 
 ### Connection
@@ -188,12 +184,11 @@ Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 | `SIEBEL_HOST` | *(empty)* | Alternative to `BASE_URL`: build the URL from host + `SIEBEL_SCHEME` |
 | `SIEBEL_SCHEME` | `http` | Used only when composing from `SIEBEL_HOST` |
 
-### Mode & identity
+### Identity
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SIEBEL_MCP_MODE` | `standalone` | Auth mode (the server authenticates each user; `gateway` is an SSO-header proxy) |
-| `SIEBEL_SSO_HEADER` | `SBL_USER` | SSO header name (standalone mode) |
+| `SIEBEL_SSO_DEV_USER` | *(empty — required in `sso_header` mode)* | The Siebel user the server acts as in `sso_header` mode (dev only; refused in `oauth2` mode). No tool takes a username. |
 | `SIEBEL_LANGUAGE_CODE` | `ENU` | Siebel language code passed on data calls |
 
 ### TLS
@@ -225,24 +220,17 @@ Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 | `SIEBEL_HTTP_PORT` | `8201` | Bind port (CLI `--port`) |
 | `SIEBEL_HEALTH_DETAIL` | `private` | `private`: `/health` returns detail only to loopback or `MCP_API_TOKEN` callers, `{"status":"ok"}` to everyone else. `public`: detail for everyone. |
 
-### Auth probe (standalone mode)
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `SIEBEL_PROBE_BUSINESS_OBJECT` | `Account` | BO `authenticate` probes with a page_size=1 query to validate the SSO header. Must be REST-enabled **and** not readable by a bogus/guest identity. |
-| `SIEBEL_PROBE_BUSINESS_COMPONENT` | `Account` | BC for the auth probe (same constraints) |
-
 ### Session lifetime
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SIEBEL_SESSION_TIMEOUT_MS` | `1800000` | Absolute per-session TTL; must exceed the caller's session-cache TTL so the caller re-authenticates before this server's session dies |
+| `SIEBEL_SESSION_TIMEOUT_MS` | `1800000` | Absolute per-session TTL; an expired session is transparently re-created for the same caller |
 
 ### Demo
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SIEBEL_DEMO_ENABLED` | `false` | Serve sample data without any Siebel I/O (development/demo only) |
+| `SIEBEL_DEMO_ENABLED` | `false` | Serve sample data without any Siebel I/O (development/demo only; refused with `oauth2`) |
 
 ### Tools & system prompt
 
@@ -250,16 +238,16 @@ Client-setup specifics: [docs/mcp-clients.md](docs/mcp-clients.md).
 |---|---|---|
 | `SIEBEL_TOOLS_SPEC_PATH` | *(unset → bundled)* | Override the tool-spec JSON file (see [docs/tool-specs.md](docs/tool-specs.md)). The spec defines the complete tool set — kinds, per-tool `enabled` flag, handler references, `preferred_fields` — not just per-tool description/inputSchema. Hot-reloaded (watcher + mtime fallback); first-load failure aborts startup. |
 | `SIEBEL_TOOLS_SPEC_WATCH` | `true` | Start a file watcher that pushes spec changes to the registry as they happen (debounced ~300 ms; atomic temp-file + rename replaces detected). Set `false` to rely on the lazy mtime check on the next `tools/list` / `GET /tools`. Python handler modules are not watched — a code change needs a restart. |
-| `SIEBEL_SYSTEM_PROMPT_PATH` | *(unset → bundled)* | Override the bundled Siebel system prompt. See [System prompt](#system-prompt-siebel_system_prompt_path). |
+| `SIEBEL_SYSTEM_PROMPT_PATH` | *(unset → bundled)* | Override the bundled Siebel system prompt. The server appends its guardrail sections either way. See [System prompt](#system-prompt-siebel_system_prompt_path). |
 | *(per-tool `enabled`)* | *(mandatory)* | The single on/off switch for a tool, authored in the spec (not an env var). Mandatory on every entry — there is no silent default, so a deployer opts in to each tool explicitly. The bundled spec sets `enabled: false` on its 8 write/delete/external tools — `create_record`, `create_record_json`, `create_child_record`, `update_record`, `upload_attachment`, `download_attachment`, `delete_record`, `web_search` — and on the 9th opt-in tool `get_employee_responsibilities` (read-only; enable it in an operator spec when the deployment wants it). Everything else is `enabled: true`, so the server is read-only by default. Flip `enabled: true` on an entry in an override spec (`SIEBEL_TOOLS_SPEC_PATH`) to turn a tool on. |
 
 ### Auth & secrets
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SIEBEL_AUTH_CONFIG` | *(unset → 0.2.2 behaviour)* | Path to the JSON auth config selecting the Siebel-side auth mode (`sso_header` / `oauth2`) and holding the OAuth2 settings; validated against the bundled JSON schema, read once at startup with fail-closed rules. Without it the server runs the 0.2.2 behaviour (`sso_header`, treated as dev) with a warning. Alternative on the CLI: `mcp-siebel-http --auth-config <path>`. See [docs/auth-config.md](docs/auth-config.md). |
-| `MCP_API_TOKEN` | *(unset → no auth)* | Bearer token guard on the HTTP/SSE server in `sso_header` mode (ignored in `oauth2` mode). `SIEBEL_API_TOKEN` is an alias for the same guard. |
-| `SIEBEL_OAUTH_CLIENT_SECRET` | *(empty)* | The confidential client's secret for the downstream token exchange — referenced *by name* from the auth config (`oauth2.downstream.client_secret_env`), never stored in it. |
+| `SIEBEL_CONFIG` | *(unset → `sso_header` defaults)* | Path to the one consolidated JSON configuration file — flat settings plus the `auth` section (environment, mode, OAuth2 settings); validated against the bundled JSON schema, read once at startup with fail-closed rules. Alternative on the CLI: `mcp-siebel-http --config <path>`. See [docs/configuration.md](docs/configuration.md). |
+| `MCP_API_TOKEN` | *(unset → no auth)* | Bearer token guard on the HTTP server in `sso_header` mode (ignored in `oauth2` mode). `SIEBEL_API_TOKEN` is an alias for the same guard. |
+| `SIEBEL_OAUTH_CLIENT_SECRET` | *(empty)* | The confidential client's secret for the downstream token exchange — referenced *by name* from the auth section (`oauth2.downstream.client_secret_env`), never stored in the file. |
 | `SIEBEL_BRAVE_SEARCH_API_KEY` | *(empty)* | Brave Search API key (only used by the `web_search` tool, which is `enabled: false` by default) |
 
 **Read-only by default.** The bundled spec sets `enabled: false` on its 8
@@ -269,8 +257,9 @@ write/delete/external tools — `create_record`, `create_record_json`,
 tool, `get_employee_responsibilities` (read-only; an operator enables it via
 `SIEBEL_TOOLS_SPEC_PATH`, see
 [docs/examples/operator-spec-responsibilities.json](docs/examples/operator-spec-responsibilities.json)).
-The rest are hidden and refused until flipped on via
-`enabled: true` in an override spec — no env var. Discover the current tool set from the
+The rest — including `get_signed_in_user` — are `enabled: true`, so the server
+is read-only by default and the model can answer "who am I signed in as" from
+the session. Discover the current tool set from the
 server itself (`list_tools` over stdio, or `GET /tools` on the HTTP server).
 
 > The tool set is defined by a JSON spec file — `mcp_siebel/specs/tool_specs.json`
@@ -300,12 +289,18 @@ session. The bundled default lives at
   (`mcp-siebel-http` via `/sse`).
 - **Scenarios:**
   - *unset* → the bundled `prompts/siebel-system.md` is used.
-  - *set to a custom file* → that file is used **verbatim**, except the bundled
-    `## Authentication` section is rewritten to the standalone session-id flow
-    (naming the session tool) **only if** the file contains that exact anchor;
-    otherwise the file is used as-is, with whatever auth guidance it already has.
+  - *set to a custom file* → that file is used with its own auth guidance,
+    except the bundled `## Authentication` section is rewritten to the
+    signed-in text (no credentials, no session id, naming no tool) **only if**
+    the file contains that exact anchor; otherwise the file's own auth
+    guidance is kept.
   - *set to a non-existent/unreadable file* → the bundled prompt is used and a
     startup warning is logged (non-fatal; the server still starts).
+- **Guardrails are always appended** — a custom prompt cannot drop them: a
+  scope section (the tools are for Siebel CRM tasks only) always, and a
+  read-only notice when every enabled tool is read-only (computed once at
+  startup — a hot-reload that enables a write tool reaches the text only
+  after a restart).
 - **Read once at process start** — not hot-reloaded. A change needs a restart,
   unlike `SIEBEL_TOOLS_SPEC_PATH`.
 

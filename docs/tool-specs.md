@@ -46,8 +46,12 @@ options**. The common fields are:
 | `description` | yes | string | The tool description shown to the model. |
 | `kind` | yes | string | Selects the executor. One of `python`, `bc_query`, `bc_upsert`, `bc_delete`, `bc_describe`, `bc_read`, `static_text`. |
 | `enabled` | **yes** | bool | The single on/off switch. **Mandatory** — there is no silent default, so a deployer opts in to each tool explicitly. Set `false` to hide the tool from `list_tools` and refuse it at `call`. See [Per-tool enabled flag](#per-tool-enabled-flag). |
-| `establishes_session` | no | bool | True for the one tool the transports call to create a session. Exactly one entry must set it; it must also be `enabled: true`. |
-| `input_schema` | yes | object | The MCP `inputSchema` (a JSON Schema). Every property must carry a concrete `type` after `$ref` inlining. |
+| `annotations` | no | object | MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`, `title`), merged over the kind's defaults. |
+| `input_schema` | yes | object | The MCP `inputSchema` (a JSON Schema). Every property must carry a concrete `type` after `$ref` inlining. **No property may be named like a credential or a session id** (`username`, `password`, `passwd`, `token`, `access_token`, `secret`, `credential`, `session_id`, case-insensitive) — that is a load error; sessions are created by the transport, never by a tool. |
+
+`establishes_session` was removed in 0.2.3 — a spec still carrying it fails
+to load with a message saying sessions are created by the transport for the
+resolved caller.
 
 Kind-specific options follow, alphabetically; `input_schema` is conventionally
 last. (The bundled file is normalized to that key order.)
@@ -90,13 +94,6 @@ when `enabled: false`.
   clients on the next `tools/list`, and `call()` hot-reloads before dispatch
   too, so a tool flipped to `enabled: false` is refused even when the caller
   never re-listed (see [Hot-reload](#hot-reload)).
-
-### `establishes_session`
-
-Exactly one entry must mark `establishes_session: true`. It must also be
-`enabled: true` (disabling the session tool would brick the server — there would
-be no way to establish a session). The transports read its name from the registry
-(`session_tool_name`) so they need not hard-code a tool name.
 
 ## Argument validation (call time)
 
@@ -545,7 +542,7 @@ reloads if its mtime changed. `SIEBEL_TOOLS_SPEC_WATCH=false` disables the
 watcher; the lazy fallback still applies either way.
 
 Every reload re-runs the full pipeline (parse with duplicate-key detection →
-deref `$ref` → validate → per-entry kind + executor + enabled/session-rule
+deref `$ref` → validate → per-entry kind + executor + `enabled`
 resolution) and, on success, builds a fresh immutable **snapshot** and swaps
 the single registry reference under its lock. `list_tools()` and `call()` read
 that reference exactly once per request, so a request never mixes data from two

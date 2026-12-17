@@ -19,7 +19,7 @@ anything from `dev/`, pinned by the packaging-boundary test).
 | `docker-compose.yml` | Keycloak + edge proxy + mcp-siebel + Siebel mock |
 | `keycloak/realm-placeholder.json` | Placeholder realm: clients `mcp-siebel` (confidential, token exchange), `edge-client` (public, PKCE), audience mappers for the MCP and Siebel audiences |
 | `siebel_mock.py` | Minimal Siebel REST mock (two users with different visibility; see its security note — it does not do real introspection) |
-| `auth-config.json` | The oauth2-mode auth config mounted into mcp-siebel (https issuer = the compose Keycloak) |
+| `config.json` | The consolidated configuration file mounted into mcp-siebel (oauth2 mode; https issuer = the compose Keycloak) |
 
 ## Running
 
