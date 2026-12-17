@@ -22,7 +22,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from .siebel_client import SiebelError, SiebelRecord
+from .siebel_client import SiebelError, SiebelRecord, _redact_body
 
 if TYPE_CHECKING:
     # Framework type referenced only in annotations; importing it at runtime
@@ -47,16 +47,46 @@ def _error(text: str) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
+def _business_object_not_found(name: Any) -> dict[str, Any]:
+    # isError, not _text: a plain "not found" read as a successful empty answer,
+    # and the model went on to answer from a different Business Object.
+    return _error(
+        f'Business Object "{name}" not found or not REST-enabled. '
+        "List the available Business Objects to see the options."
+    )
+
+
 def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
     if isinstance(exc, SiebelError):
         log.error(
             "Siebel error in tool %s: HTTP %s — %s",
             tool_name,
             exc.status_code,
-            exc.response_body[:500] if exc.response_body else "(no body)",
+            # Redacted and truncated, like the client's own log sites: no
+            # token/credential material reaches the log.
+            _redact_body(exc.response_body) if exc.response_body else "(no body)",
         )
         if exc.status_code == 401:
             return _error("The Siebel session has expired. Refresh the page or log in again.")
+        # Errors the model can act on get a specific (still masked) text; the
+        # generic one made it give up on a call it could have corrected.
+        body = exc.response_body or ""
+        if "SBL-EAI-50297" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] This Business Object is not enabled for REST access on "
+                "this installation. Tell the user this data is not available through this connection."
+            )
+        if "SBL-DAT-00501" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] Siebel rejected the searchspec as invalid. Check it against "
+                "the query syntax reference (there is no IN, NOT IN or !=) and retry once."
+            )
+        if "SBL-DAT-00416" in body:
+            return _error(
+                "[INTERNAL - do not display verbatim] The searchspec, sort_spec or fields name a field this "
+                "Business Component does not have. Check the names against the Business Component's field list "
+                "and retry once."
+            )
     else:
         log.error("Unexpected error in tool %s: %s", tool_name, exc, exc_info=True)
     # isError (not _text) so the agent loop knows the tool call failed and can
@@ -68,11 +98,8 @@ def _error_result(exc: Exception, tool_name: str = "") -> dict[str, Any]:
 def _require_auth(ctx: ToolContext) -> Any:
     if ctx.session and ctx.session.client and ctx.session.cache:
         return ctx.session
-    # The session-establishment tool's name comes from the spec (injected into
-    # ToolContext by ToolRegistry.call), so this framework helper holds no
-    # tool-name literal. Byte-identical to the old hard-coded message when the
-    # session tool is named "authenticate".
-    return _error(f"Not authenticated. Call the {ctx.session_tool_name} tool first.")
+    # Name-free: no tool establishes a session, so the hint names no tool.
+    return _error("No Siebel session for this connection.")
 
 
 async def _resolve_bo_bc(args: dict[str, Any], auth: Any) -> tuple[str | None, str]:
@@ -91,13 +118,13 @@ def _result_dict(result: Any) -> dict[str, Any]:
     }
 
 
-def _empty_result(args: dict[str, Any]) -> dict[str, Any]:
+def _empty_result(args: dict[str, Any], default_page_size: int = 20) -> dict[str, Any]:
     return {
         "items": [],
         "totalCount": 0,
         "hasMore": False,
         "offset": int(args.get("offset") or 0),
-        "pageSize": int(args.get("page_size") or 20),
+        "pageSize": int(args.get("page_size") or default_page_size),
     }
 
 

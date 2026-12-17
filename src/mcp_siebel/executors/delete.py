@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..common import _require_auth, _resolve_bo_bc, _text
-from ..kinds import _KindSpec
+from ..common import _business_object_not_found, _require_auth, _resolve_bo_bc
+from ..kinds import DESTRUCTIVE_ANNOTATIONS, _KindSpec
 from ..renderers import RENDERERS, validate_render
 from ._validation import validate_bind_and_required
 
@@ -64,7 +64,7 @@ async def execute_bc_delete(args: dict[str, Any], ctx: ToolContext, options: dic
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        return _text(f'Business Object "{effective["business_object"]}" not found.')
+        return _business_object_not_found(effective["business_object"])
     await auth.client.delete_record(resolved, bc, str(effective["id"]))
     return RENDERERS[options["render"]](
         {"business_object": resolved, "business_component": bc, "id": effective["id"]}
@@ -88,4 +88,5 @@ DELETE_KIND: _KindSpec = _KindSpec(
     required_options=_DELETE_REQUIRED_OPTIONS,
     validate=_validate_bc_delete,
     assemble=_assemble_bc_delete,
+    default_annotations=DESTRUCTIVE_ANNOTATIONS,
 )

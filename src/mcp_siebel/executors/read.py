@@ -26,8 +26,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from ..common import _error, _require_auth, _resolve_bo_bc, _text, _validate_fields_arg
-from ..kinds import _KindSpec, _SpecError
+from ..common import _business_object_not_found, _error, _require_auth, _resolve_bo_bc, _text, _validate_fields_arg
+from ..kinds import READ_ONLY_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ..siebel_client import SiebelError
 from ._fallback import _record_via_query
@@ -120,7 +120,7 @@ async def execute_bc_read(args: dict[str, Any], ctx: ToolContext, options: dict[
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        return _text(f'Business Object "{effective["business_object"]}" not found.')
+        return _business_object_not_found(effective["business_object"])
     record_id = str(effective["id"])
     render = options["render"]
 
@@ -178,4 +178,5 @@ BC_READ_KIND: _KindSpec = _KindSpec(
     required_options=_BC_READ_REQUIRED_OPTIONS,
     validate=_validate_bc_read,
     assemble=_assemble_bc_read,
+    default_annotations=READ_ONLY_ANNOTATIONS,
 )

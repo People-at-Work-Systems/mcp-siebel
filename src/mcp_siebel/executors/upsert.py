@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..common import _error, _require_auth, _resolve_bo_bc, _text
-from ..kinds import _KindSpec, _SpecError
+from ..common import _business_object_not_found, _error, _require_auth, _resolve_bo_bc
+from ..kinds import WRITE_ANNOTATIONS, _KindSpec, _SpecError
 from ..renderers import RENDERERS, validate_render
 from ._validation import validate_bind_and_required
 
@@ -128,7 +128,7 @@ async def execute_bc_upsert(args: dict[str, Any], ctx: ToolContext, options: dic
     effective = {**args, **(options.get("bind") or {})}
     resolved, bc = await _resolve_bo_bc(effective, auth)
     if not resolved:
-        return _text(f'Business Object "{effective["business_object"]}" not found.')
+        return _business_object_not_found(effective["business_object"])
     data = effective.get("data")
     if not isinstance(data, dict) or not data:
         return _error('The "data" parameter is required and must be a non-empty object.')
@@ -195,4 +195,5 @@ UPSERT_KIND: _KindSpec = _KindSpec(
     required_options=_UPSERT_REQUIRED_OPTIONS,
     validate=_validate_bc_upsert,
     assemble=_assemble_bc_upsert,
+    default_annotations=WRITE_ANNOTATIONS,
 )

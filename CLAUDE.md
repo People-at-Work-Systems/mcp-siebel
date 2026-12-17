@@ -11,9 +11,12 @@ mcp-siebel is an MCP (Model Context Protocol) tool server for Oracle Siebel
 defines every tool — its kind, description, `input_schema`, per-tool `enabled`
 flag, and (for the `python` kind) a handler reference. The registry reads it at
 startup, resolves a generic executor per tool from the entry's `kind`, and
-hot-reloads it on change. Two transports: **stdio** (`mcp-siebel`, default) and
-**HTTP/SSE** (`mcp-siebel-http`, the `[http]` extra). Siebel auth is held
-server-side per session.
+hot-reloads it on change. Two transports: **stdio** (`mcp-siebel`, development
+and test — `sso_header` mode acting as the configured development user) and
+**HTTP** (`mcp-siebel-http`, the `[http]` extra — Streamable HTTP at `/mcp` for
+production behind an OAuth edge, legacy SSE for development). No tool takes a
+username, password, token or session id; sessions are created by the transport
+for the resolved caller.
 
 Authoring reference: [`docs/tool-specs.md`](docs/tool-specs.md).
 Review/remediation history: [`docs/reviews/`](docs/reviews/).
@@ -23,28 +26,58 @@ Roadmap (planning, not commitments): [`ROADMAP.md`](ROADMAP.md).
 
 ```
 src/mcp_siebel/
-  config.py          AppSettings (env-driven, SIEBEL_ prefix + MCP_API_TOKEN alias)
-  tools.py           ToolRegistry, spec loader, _deref, ToolSnapshot, call()
+  config.py          AppSettings (env-driven, SIEBEL_ prefix + MCP_API_TOKEN alias);
+                     the consolidated JSON config file (SIEBEL_CONFIG) is a source
+  auth_config.py     the auth section of the config file: sso_header/oauth2 modes,
+                     fail-closed startup rules — dependency-light (stdio-safe)
+  tools.py           ToolRegistry, spec loader, _deref, ToolSnapshot, call();
+                     python-kind `options` blocks + the validate_options hook
   kinds.py            _KindSpec, _SpecError, _COMMON_FIELDS (no deps on tools/executors)
   common.py          shared framework helpers (_error, _require_auth, _format_arg_errors, …)
   renderers.py        renderer registry + families; validate_render
-  siebel_client.py   httpx AsyncClient wrapper; TLS verify (verify_tls/ca_bundle)
+  siebel_client.py   httpx AsyncClient wrapper; TLS verify; bearer/sso/basic modes;
+                     GET-only 401 retry, redacted error logs, opt-in ViewMode
   schema_cache.py     BC descriptor cache
-  context.py         SessionContext, ToolContext, correlation middleware
-  stdio.py            stdio transport (no fastapi import)
-  http_server.py       FastAPI + MCP SSE transport (the [http] extra)
+  sessions.py        per-session Siebel client construction (dev SSO client,
+                     per-user bearer client, demo) — framework, no handler imports;
+                     identity/oauth imported lazily (stdio-safe)
+  context.py         correlation middleware (contextvars)
+  identity.py        inbound identity: IdentityResolver protocol, CallerIdentity
+                     (human / trusted_header) — [http]-gated surface
+  oauth.py           EdgeTokenVerifier (JWKS/JWT checks) + UserTokenProvider
+                     (token exchange / forward) — [http]-gated surface
+  stdio.py            stdio transport (no fastapi import; one process session
+                     for the configured development user)
+  http_server.py       FastAPI; mode-dependent: legacy SSE + api-token guard
+                      (sso_header) / Streamable HTTP at /mcp + bearer-guarded REST
+                      with caller-bound sessions (oauth2). REST bodies carry only
+                      `arguments`; no /sessions routes, no session ids
   notifications.py    tools/list_changed + REST ETag/SSE fan-out
   watcher.py          watchfiles spec hot-reload watcher
   executors/          one generic executor per kind (bc_query, bc_upsert, bc_read,
                       bc_delete, bc_describe, static_text); _validation.py (bind/required)
-  handlers/           the "python"-kind escape hatch (auth, records, children, metadata,
-                      probe, util). Framework code must NOT import from here.
+  handlers/           the "python"-kind escape hatch (records, children, metadata,
+                      responsibilities, util, whoami). Framework code must NOT import
+                      from here; optional module-level validate_options(options) is the
+                      fail-closed load-time hook for python-kind `options` blocks.
   specs/
     tool_specs.json         the bundled tool spec (the single source of truth)
     tool_specs.schema.json  JSON Schema for editor validation (authoring aid)
-  prompts/siebel-system.md  the bundled system prompt
-tests/                 ~377 tests, mocked HTTP (no live Siebel needed)
-docs/                  tool-specs.md, mcp-clients.md, reviews/, specs/
+    config.schema.json      JSON Schema of the config file (generated from the
+                            models by dev/generate_config_schema.py)
+  prompts/               siebel-system.md (the system prompt), scope.md and
+                         read-only.md (the guardrail sections the server always
+                         appends to the instructions)
+tests/                 mocked HTTP (no live Siebel needed); fixtures/siebel_26x
+                       holds recorded Siebel responses; conftest sets the suite's
+                       development user (SIEBEL_SSO_DEV_USER)
+docs/                  tool-specs.md, configuration.md (the one config reference,
+                       incl. the auth section), deployment-edge.md,
+                       tool-verification.md, windows-service.md, mcp-clients.md,
+                       examples/, reviews/, specs/
+dev/edge-sandbox/      local docker-compose edge sandbox (Keycloak placeholder,
+                       Siebel mock) — a test/dev aid, never in the wheel;
+                       dev/generate_config_schema.py regenerates config.schema.json
 ```
 
 Entry points: `mcp-siebel` → `stdio:main`; `mcp-siebel-http` → `_http_entry:main`.
@@ -53,14 +86,28 @@ Entry points: `mcp-siebel` → `stdio:main`; `mcp-siebel-http` → `_http_entry:
 
 **Spec → loader → snapshot → call.** `_load_valid_tools` runs the full pipeline
 (parse with duplicate-key detection → `_deref` `$ref` → validate → per-entry kind +
-executor + `enabled`/session-rule resolution) and, on success, builds a fresh
+executor + `enabled` resolution) and, on success, builds a fresh
 immutable `ToolSnapshot` and swaps the registry's single `_snapshot` reference
 under a lock. `list_tools()` and `call()` read that reference exactly once per
 request, so a request never mixes data from two spec versions.
 
 **Per-tool `enabled` is mandatory** (fail-closed — no silent default). The
-bundled spec sets `enabled: false` on the 8 write/delete/external tools
-(read-only by default) and `enabled: true` on the other 21.
+bundled spec sets `enabled: false` on the write/delete/external tools and on
+`get_employee_responsibilities` (read-only by default) and `enabled: true` on
+the rest. `tests/test_tool_annotations.py` holds the per-tool list.
+
+**No session tool, no credential arguments.** `authenticate` and the
+`establishes_session` spec field are gone (a spec carrying the field fails to
+load with an explanatory message), and a tool property named like a credential
+or a session id (`username`, `password`, `passwd`, `token`, `access_token`,
+`secret`, `credential`, `session_id`, case-insensitive, checked on the resolved
+schema) is a load error. Sessions are created by the transport for the resolved
+caller: one process session on stdio, one per SSE connection, one per principal
+on the oauth2 REST surface, one shared development-user session on the
+`sso_header` REST surface. `sessions.py` builds the per-session Siebel client
+(dev SSO client for `SIEBEL_SSO_DEV_USER`, per-user bearer client with the
+session-scoped token provider, demo session); `_require_auth` reports
+"No Siebel session for this connection." without naming any tool.
 
 **Argument validation at call time.** `call()` hot-reloads, then validates
 `arguments` against the tool's resolved `input_schema` (a `Draft202012Validator`
@@ -79,6 +126,14 @@ is rejected as an unknown property.
 from each `_KindSpec`; the per-executor `validate` callbacks hold only
 kind-specific logic (enums, render family, bind, bind types).
 
+**Python-kind `options` blocks.** A `python` entry may carry an `options`
+object (string keys). `ToolRegistry.call` hands it to the handler via
+`ctx.tool_options`, taken from the same snapshot as the handler (atomicity).
+A handler module may offer `validate_options(options)`; the loader calls it on
+EVERY load — including entries without a block (then `{}`) — so a handler can
+reject a spec omitting required options at load time. An options-only change
+swaps the snapshot without bumping `spec_version`/firing `tools/list_changed`.
+
 **Hot-reload.** A `watchfiles` watcher (started by both transports) plus a
 lazy mtime fallback in `list_tools()`/`snapshot()`/`call()` rebuilds the
 snapshot on a spec change. Keep-last-valid-on-reload / clear-on-first-load: a
@@ -90,29 +145,67 @@ tool flipped to `enabled: false` is refused even with no prior `list_tools()`.
 sibling keys rejected (merge the definition instead); `$ref` chain depth capped
 at 100 (a deeper non-cyclic chain is a load error, not a crash).
 
-**Session establishment.** Exactly one entry marks `establishes_session: true`
-(the transports read its name from `session_tool_name`). Both transports always
-create a FRESH session for the session tool — a caller-supplied `session_id`
-for that call is ignored, so `authenticate` can't rebind an existing session to
-a different identity.
+**Configuration.** One consolidated JSON file (`SIEBEL_CONFIG` /
+`mcp-siebel-http --config`): the flat `AppSettings` keys plus the `auth`
+section. Precedence CLI → env → `.env` → file → default; read once at startup,
+never hot-reloaded. Secrets never live in the file (a secret there is a
+startup error; the OAuth client secret is referenced by env-var name).
+`specs/config.schema.json` is generated from the models and kept in sync by a
+test. Examples: `config.dev.example.json`, `config.prod.example.json`.
+
+**Auth modes** (`docs/configuration.md`, `docs/deployment-edge.md`). The
+`auth` section (fail-closed) selects the Siebel-side mode: `sso_header`
+(development and test only — the server acts as the one configured development
+user `SIEBEL_SSO_DEV_USER`, required there and refused in `prod`) or `oauth2`
+(production): the OAuth edge forwards the user's access token;
+`EdgeTokenVerifier` checks it locally (JWKS, issuer, expiry, audience, scopes,
+typ=Bearer), `UserTokenProvider` obtains the per-user Siebel token (RFC 8693
+exchange or audience-checked forward — never a fallback to a shared/technical
+identity), and Streamable HTTP at `/mcp` is the MCP transport with
+principal-bound sessions (the legacy SSE transport is not served in this
+mode). No login/redirect/callback endpoint exists in the server — the edge
+authenticates the person.
+
+**Server-instruction guardrails.** `system_prompt.load_instructions` always
+appends `prompts/scope.md` and — when every exposed tool is `readOnlyHint:
+true` — `prompts/read-only.md`, even to a custom `SIEBEL_SYSTEM_PROMPT_PATH`
+prompt (a custom prompt cannot drop them). Both are computed once at startup;
+a hot-reload that enables a write tool reaches the text only after a restart.
+They steer the model; the hard limit is the tool set.
 
 **TLS.** `SiebelClient` verifies the Siebel certificate by default
 (`SIEBEL_VERIFY_TLS=true`; `SIEBEL_CA_BUNDLE` overrides to a CA bundle path).
 `verify=False` is never hardcoded; dev-only opt-out via `SIEBEL_VERIFY_TLS=false`.
 
-**Token guard.** `MCP_API_TOKEN` (alias `SIEBEL_API_TOKEN`) guards the HTTP/SSE
-server when set; `/sse` and `/messages/` are guarded too (the mounted `/messages/`
-sub-app via a scoped middleware). The HTTP server logs a startup warning when no
-token is set.
+**Token guard.** `MCP_API_TOKEN` (alias `SIEBEL_API_TOKEN`) guards the HTTP
+server in `sso_header` mode when set; `/sse` and `/messages/` are guarded too
+(the mounted `/messages/` sub-app via a scoped middleware). The HTTP server logs
+a startup warning when no token is set; in `oauth2` mode the token is ignored.
 
 ## Invariants pinned by tests (do not break)
 
 - **`tests/test_packaging.py`** — `import mcp_siebel.stdio` must not pull
-  `fastapi`/`prometheus_fastapi_instrumentator` into `sys.modules` (those are
-  `[http]`-gated). Do not add such an import to `__init__.py`, `stdio.py`,
-  `tools.py`, or `common.py`.
+  `fastapi`/`prometheus_fastapi_instrumentator` (nor the oauth/http modules:
+  `mcp_siebel.oauth`, `mcp_siebel.identity`, `mcp_siebel.http_server`) into
+  `sys.modules` (those are `[http]`-gated); `auth_config` stays dependency-light
+  (no fastapi/jwt); the prompt files ship with the package. Do not add such an
+  import to `__init__.py`, `stdio.py`, `tools.py`, `sessions.py`, or
+  `common.py` (the [http]-gated pieces in `sessions.py` are imported lazily).
+- **`tests/test_auth_config.py` / `test_config_file.py` /
+  `test_config_schema.py` / `test_oauth2_http.py`** — every configuration and
+  auth startup rule (secrets in the file, the dev-user rules, prod+sso_header,
+  HTTPS, TLS, demo, stdio+oauth2); precedence; both example files; the schema
+  sync; the oauth2 surface (401 challenge, RFC 9728, principal-bound
+  sessions, arguments-only REST bodies, no legacy SSE in oauth2).
+- **`tests/test_implicit_sessions.py`** — the session-free world: no session
+  tool, `establishes_session`/credential-property load errors, implicit
+  sessions per transport, REST `session_id` body → 400, no session ids in any
+  schema or result.
+- **`tests/test_python_options.py`** — the `options`/`validate_options`
+  contract incl. the always-run rule (a spec omitting required options fails
+  at load, not at the first call).
 - **`tests/test_framework_no_handler_imports.py`** — framework code
-  (`tools`, `kinds`, `common`, `renderers`, `executors/`, `context`,
+  (`tools`, `kinds`, `common`, `renderers`, `executors/`, `sessions`, `context`,
   `notifications`, `watcher`, `siebel_client`, `schema_cache`) must not import
   from `mcp_siebel.handlers`. Handlers are the escape hatch, not a framework
   dependency.
@@ -123,26 +216,35 @@ token is set.
   required (no default).
 - **`tests/test_tool_specs.py`** — every bundled entry declares a known kind
   with valid options, resolves a real handler (for `python`), and carries an
-  explicit `enabled`; all 29 load.
+  explicit `enabled`; every bundled entry loads.
+- **`tests/test_system_prompt.py`** — the guardrail sections are always
+  appended, even to a custom prompt.
 
 ## Running things
 
 ```bash
 uv sync --extra dev          # install runtime + dev/http extras
-uv run python -m pytest -q   # full suite (~377 tests, mocked HTTP — no live Siebel)
+uv run python -m pytest -q   # full suite (mocked HTTP — no live Siebel)
 uv run ruff check src tests
 uv run mypy src              # src only; tests carry pre-existing annotation debt
 ```
 
-Config is env-driven (`SIEBEL_` prefix; `MCP_API_TOKEN`/`SIEBEL_API_TOKEN`
-alias). Full table: [`README.md`](README.md) § Configuration; client setup:
-[`docs/mcp-clients.md`](docs/mcp-clients.md).
+Configuration is env-driven (`SIEBEL_` prefix; `MCP_API_TOKEN`/
+`SIEBEL_API_TOKEN` alias) with one consolidated JSON file on top
+(`SIEBEL_CONFIG`). Full reference: [`docs/configuration.md`](docs/configuration.md);
+client setup: [`docs/mcp-clients.md`](docs/mcp-clients.md).
 
 ## Conventions
 
 - **No tool names in `tools.py`/`executors/`/`kinds.py`/`common.py`.** Adding a
   tool is a spec edit (and, for the `python` kind, a handler function); the
   framework stays name-free.
+- **No tool takes credentials or session ids** — the loader rejects such
+  properties at load time; signing in is the transport's job.
+- **Model-facing text lives in the spec or under `prompts/`**, never in Python
+  code.
+- **The planned harness (0.3.0) stays separate** — its own directory and
+  package; the server never imports it, a server install never pulls it in.
 - **Match the surrounding code** — comment density, naming, the `_`prefixed
   internal helper style, `from __future__ import annotations` at the top.
 - **Commits** end with `Co-Authored-By: Claude Code <noreply@anthropic.com>`.

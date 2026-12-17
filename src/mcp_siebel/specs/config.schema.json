@@ -1,0 +1,369 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp-siebel.dev/schemas/config.schema.json",
+  "title": "mcp-siebel configuration",
+  "description": "The consolidated configuration file (SIEBEL_CONFIG / --config). Flat keys are AppSettings field names; the auth section selects the Siebel-side auth mode. Secrets never live in this file (api_token, brave_search_api_key and the OAuth client secret come from environment variables; the file names the variable). Keys starting with _ or $ are comments. Read once at startup, never hot-reloaded.",
+  "type": "object",
+  "properties": {
+    "base_url": {
+      "default": "",
+      "title": "Base Url",
+      "type": "string"
+    },
+    "host": {
+      "default": "",
+      "title": "Host",
+      "type": "string"
+    },
+    "scheme": {
+      "default": "http",
+      "title": "Scheme",
+      "type": "string"
+    },
+    "language_code": {
+      "default": "ENU",
+      "title": "Language Code",
+      "type": "string"
+    },
+    "verify_tls": {
+      "default": true,
+      "title": "Verify Tls",
+      "type": "boolean"
+    },
+    "ca_bundle": {
+      "default": "",
+      "title": "Ca Bundle",
+      "type": "string"
+    },
+    "default_page_size": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Default Page Size",
+      "type": "integer"
+    },
+    "request_timeout_ms": {
+      "default": 30000,
+      "minimum": 1000,
+      "title": "Request Timeout Ms",
+      "type": "integer"
+    },
+    "max_concurrent_requests": {
+      "default": 5,
+      "minimum": 1,
+      "title": "Max Concurrent Requests",
+      "type": "integer"
+    },
+    "max_queue_depth": {
+      "default": 50,
+      "minimum": 1,
+      "title": "Max Queue Depth",
+      "type": "integer"
+    },
+    "aggregate_page_size": {
+      "default": 100,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Aggregate Page Size",
+      "type": "integer"
+    },
+    "aggregate_max_pages": {
+      "default": 500,
+      "minimum": 1,
+      "title": "Aggregate Max Pages",
+      "type": "integer"
+    },
+    "attachment_max_bytes": {
+      "default": 2097152,
+      "maximum": 26214400,
+      "minimum": 1,
+      "title": "Attachment Max Bytes",
+      "type": "integer"
+    },
+    "query_max_records": {
+      "default": 10000,
+      "maximum": 50000,
+      "minimum": 1,
+      "title": "Query Max Records",
+      "type": "integer"
+    },
+    "discovery_max_business_objects": {
+      "default": 100,
+      "maximum": 500,
+      "minimum": 1,
+      "title": "Discovery Max Business Objects",
+      "type": "integer"
+    },
+    "repository_workspace": {
+      "default": "MAIN",
+      "title": "Repository Workspace",
+      "type": "string"
+    },
+    "week_start": {
+      "default": "monday",
+      "pattern": "^(?i)(monday|sunday)$",
+      "title": "Week Start",
+      "type": "string"
+    },
+    "demo_enabled": {
+      "default": false,
+      "title": "Demo Enabled",
+      "type": "boolean"
+    },
+    "session_timeout_ms": {
+      "default": 1800000,
+      "minimum": 60000,
+      "title": "Session Timeout Ms",
+      "type": "integer"
+    },
+    "tools_spec_path": {
+      "default": "",
+      "title": "Siebel Tools Spec Path",
+      "type": "string"
+    },
+    "tools_spec_watch": {
+      "default": true,
+      "title": "Siebel Tools Spec Watch",
+      "type": "boolean"
+    },
+    "sso_dev_user": {
+      "default": "",
+      "title": "Siebel Sso Dev User",
+      "type": "string"
+    },
+    "http_host": {
+      "default": "0.0.0.0",
+      "title": "Siebel Http Host",
+      "type": "string"
+    },
+    "http_port": {
+      "default": 8201,
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Siebel Http Port",
+      "type": "integer"
+    },
+    "health_detail": {
+      "default": "private",
+      "pattern": "^(private|public)$",
+      "title": "Health Detail",
+      "type": "string"
+    },
+    "web_search_timeout_ms": {
+      "default": 20000,
+      "minimum": 1000,
+      "title": "Web Search Timeout Ms",
+      "type": "integer"
+    },
+    "auth": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "environment": {
+          "enum": [
+            "dev",
+            "prod"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "sso_header",
+            "oauth2"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "sso_header": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SsoHeaderConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "oauth2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OAuth2Config"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "version",
+        "environment",
+        "mode"
+      ],
+      "title": "AuthConfig",
+      "type": "object"
+    }
+  },
+  "patternProperties": {
+    "^[_$]": {
+      "description": "Comment key \u2014 ignored by the loader."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "DownstreamConfig": {
+      "additionalProperties": false,
+      "description": "How the per-user Siebel token is obtained.",
+      "properties": {
+        "strategy": {
+          "enum": [
+            "token_exchange",
+            "forward"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        },
+        "client_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Id"
+        },
+        "client_secret_env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Secret Env"
+        },
+        "audience": {
+          "title": "Audience",
+          "type": "string"
+        }
+      },
+      "required": [
+        "strategy",
+        "audience"
+      ],
+      "title": "DownstreamConfig",
+      "type": "object"
+    },
+    "IdentityConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "login_claim": {
+          "default": "preferred_username",
+          "title": "Login Claim",
+          "type": "string"
+        },
+        "resolver": {
+          "default": "",
+          "title": "Resolver",
+          "type": "string"
+        }
+      },
+      "title": "IdentityConfig",
+      "type": "object"
+    },
+    "InboundConfig": {
+      "additionalProperties": false,
+      "description": "Verification of the edge-forwarded access token on the MCP surface.",
+      "properties": {
+        "token_header": {
+          "default": "Authorization",
+          "title": "Token Header",
+          "type": "string"
+        },
+        "audience": {
+          "title": "Audience",
+          "type": "string"
+        },
+        "required_scopes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Scopes",
+          "type": "array"
+        },
+        "clock_skew_seconds": {
+          "default": 30,
+          "minimum": 0,
+          "title": "Clock Skew Seconds",
+          "type": "integer"
+        },
+        "jwks_cache_seconds": {
+          "default": 300,
+          "minimum": 1,
+          "title": "Jwks Cache Seconds",
+          "type": "integer"
+        },
+        "publish_resource_metadata": {
+          "default": true,
+          "title": "Publish Resource Metadata",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "audience"
+      ],
+      "title": "InboundConfig",
+      "type": "object"
+    },
+    "OAuth2Config": {
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {
+          "title": "Issuer",
+          "type": "string"
+        },
+        "inbound": {
+          "$ref": "#/$defs/InboundConfig"
+        },
+        "downstream": {
+          "$ref": "#/$defs/DownstreamConfig"
+        },
+        "identity": {
+          "$ref": "#/$defs/IdentityConfig"
+        }
+      },
+      "required": [
+        "issuer",
+        "inbound",
+        "downstream"
+      ],
+      "title": "OAuth2Config",
+      "type": "object"
+    },
+    "SsoHeaderConfig": {
+      "additionalProperties": false,
+      "description": "Trusted-header mode (development and test only).",
+      "properties": {
+        "header_name": {
+          "default": "SBL_USER",
+          "title": "Header Name",
+          "type": "string"
+        }
+      },
+      "title": "SsoHeaderConfig",
+      "type": "object"
+    }
+  }
+}

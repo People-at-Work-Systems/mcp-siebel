@@ -4,6 +4,119 @@ All notable changes to mcp-siebel are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — 0.2.3: personal Siebel sign-in (OAuth2), responsibilities, no credential tool
+
+**Breaking changes** (each in bold below):
+
+- **The `authenticate` tool and the `establishes_session` spec field are
+  removed.** `authenticate` asked the model to pass a user's username and
+  password as tool arguments, in clear text; a session is now created by the
+  transport for the resolved caller (the verified OAuth principal, or the
+  configured development user in `sso_header` mode). A spec still carrying
+  `establishes_session` fails to load with an explanatory message.
+- **`POST /sessions`, `GET /sessions/{id}` and `session_id` in the REST body
+  are removed.** The body of `/tools/{name}` carries only `arguments`; a body
+  still carrying `session_id` is rejected with 400 ("sessions are bound to the
+  caller"). No tool takes or returns a session id, and no tool property may be
+  named like a credential or a session id (`username`, `password`, `passwd`,
+  `token`, `access_token`, `secret`, `credential`, `session_id`,
+  case-insensitive — a load error for bundled and operator specs alike).
+- **`SIEBEL_AUTH_CONFIG`, `--auth-config`, `SIEBEL_MCP_MODE`,
+  `SIEBEL_SSO_HEADER` and `SIEBEL_PROBE_BUSINESS_OBJECT`/`_COMPONENT` are
+  removed.** One consolidated JSON configuration file (`SIEBEL_CONFIG` /
+  `mcp-siebel-http --config`) now holds every setting including the `auth`
+  section; the SSO header name lives only in `auth.sso_header.header_name`.
+- **`SIEBEL_SSO_DEV_USER` is new and mandatory in `sso_header` mode** (and
+  refused in `oauth2` mode): the Siebel user this server acts as in
+  development. No tool takes a username.
+- **An unknown or non-REST Business Object is an error** (`isError: true`),
+  not plain "not found" text (from the first customer test).
+
+### Added
+- **Consolidated configuration file (`SIEBEL_CONFIG` / `--config`)**: every
+  setting in one JSON file — the flat `AppSettings` keys plus the `auth`
+  section (environment, mode, oauth2 settings; replaces the separate auth
+  config file). Precedence CLI → env → `.env` → file → default; read once at
+  startup, never hot-reloaded. Unknown keys, bad values and secrets in the
+  file are startup errors naming the file and key; the OAuth client secret is
+  referenced by env-var name (`client_secret_env`) and never stored. Bundled
+  JSON Schema (`specs/config.schema.json`, generated from the models,
+  `dev/generate_config_schema.py`); `config.dev.example.json` and
+  `config.prod.example.json`. Fail-closed startup rules: `sso_header` outside
+  `dev`, `sso_header` without `SIEBEL_SSO_DEV_USER`, `oauth2` with the dev
+  user, `oauth2` without HTTPS or (in prod) TLS verification, `oauth2` with
+  demo mode, and stdio with `oauth2` all refuse to start.
+- **oauth2 mode**: the edge forwards the user's access token; the server
+  verifies it itself (JWKS signature, issuer, expiry, audience, scopes,
+  typ=Bearer — ID tokens and client-credentials tokens rejected). Streamable
+  HTTP at `/mcp` is the production MCP transport (sessions bound to the
+  principal); the REST surface verifies the same token (a session is bound to
+  the caller's principal); the legacy SSE transport is not served. RFC 9728
+  protected-resource metadata published unless the edge handles MCP
+  authorization. Per-user Siebel token via RFC 8693 token exchange (verified:
+  same sub, audience, no lifetime/scope growth) or forward
+  (audience-checked) — never a fallback to a shared or technical identity.
+  `pyjwt[crypto]` is an explicit `[http]` dependency.
+- **`get_employee_responsibilities`** (enabled: false, operator opt-in, no
+  arguments): the signed-in user's visible responsibility names — identity from
+  the session, exact-login search with `ViewMode`, uniqueness before use,
+  diagnostic child pagination (duplicate/regressing/unusable cursors reported,
+  truncation flagged), error classes distinguished (no blanket "404 = user not
+  found"). The mapping (Employee ERM / Employee / Responsibility, field names,
+  view mode) lives in the spec entry's `options` block, validated at load time
+  by the handler's `validate_options` and hot-reloaded with the spec;
+  `ViewMode` is an opt-in query parameter (0.2.2 request shapes unchanged).
+- **`get_signed_in_user`** (enabled by default, operator can turn it off, no
+  arguments): JSON text with the acting Siebel login, the identity kind
+  (`human`/`trusted_header`/`demo`) and whether Siebel has confirmed the
+  session. No Siebel call, no tokens, no subject, no issuer.
+- **Server-instruction guardrails**: a scope section (Siebel CRM tasks only)
+  is always appended to the instructions — even to a custom
+  `SIEBEL_SYSTEM_PROMPT_PATH` prompt — and a read-only notice is appended
+  when every exposed tool is `readOnlyHint: true` (computed once at startup).
+  They steer the model; the hard limit is the tool set itself.
+- **MCP tool annotations** for every tool (`readOnlyHint`,
+  `destructiveHint`, `openWorldHint`, with kind defaults) — clients such as
+  ChatGPT stop asking for confirmation on every read-only call.
+- **Customer-test fixes** (live against Siebel 26.x behind an nginx OAuth edge
+  with Keycloak): configurable bind address and port (`SIEBEL_HTTP_HOST`/
+  `SIEBEL_HTTP_PORT`, `--host`/`--port`); `describe_repository` through the
+  26.x repository resource API (LOV type per picklist field, optional
+  `field_names`, `SIEBEL_REPOSITORY_WORKSPACE`); `calculate_date` with
+  weeks, months, quarters, years, ranges and a ready searchspec condition
+  (`SIEBEL_WEEK_START`); `sort_spec` sent in the form Siebel honours
+  (`FIELD:desc`); actionable masked error texts for SBL-EAI-50297, SBL-DAT-00501
+  and SBL-DAT-00416; placeholder-only examples and verified query guidance in
+  the spec; the no-substitution rule in the Business Object listing tools; a
+  private `/health` detail (`SIEBEL_HEALTH_DETAIL`); recorded 26.x-response
+  contract tests (`tests/fixtures/siebel_26x/`); `docs/configuration.md`,
+  `docs/windows-service.md`, `docs/tool-verification.md`.
+
+### Security
+- No tool takes a username, password, token, secret or session id: the loader
+  rejects such properties at load time, and sessions are created by the
+  transport for the resolved caller. A session id alone never grants anything;
+  streamable sessions are bound to `(principal, Mcp-Session-Id)` and REST
+  sessions to the caller's principal; DELETE on `/mcp` releases the per-user
+  Siebel client, caches and session-scoped tokens.
+- `sso_header` mode is dev-only and now always acts as the one configured
+  development user (`SIEBEL_SSO_DEV_USER`) — it never trusts a caller-supplied
+  username. Refused in `environment: prod`.
+- Siebel client hardening: 401 retries are GET-only and one-shot after a fresh
+  exchange (writes are never replayed); error bodies are truncated and
+  token/secret material masked in the logs.
+- Secrets never live in the configuration file (`api_token`,
+  `brave_search_api_key`, the OAuth client secret): a secret in the file is a
+  startup error; secrets are referenced by env-var name and never appear in a
+  repr, log or error message.
+
+### Notes
+- Gate 0 dependencies (edge, client, Keycloak token exchange, Siebel OAuth
+  inbound, identity mapping) are documented in `docs/deployment-edge.md`; the
+  local edge sandbox lives under `dev/edge-sandbox/`. Live acceptance on a
+  real Siebel is tracked separately from the automated suite
+  (`docs/acceptance-report-template.md`).
+
 ## [0.2.2] - 2026-11-05
 
 Tool-set gaps: three new tools (two enabled by default, one fail-closed), each

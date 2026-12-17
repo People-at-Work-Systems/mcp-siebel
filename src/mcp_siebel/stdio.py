@@ -7,15 +7,15 @@ from the process environment (set in ``claude_desktop_config.json`` or
 inherited from the shell).
 
 Required env vars (same as the HTTP server):
-    SIEBEL_BASE_URL   e.g. https://siebel.example.com/siebel/v1.0
-    SIEBEL_SCHEME     https (default: http)
+    SIEBEL_BASE_URL           e.g. https://siebel.example.com/siebel/v1.0
+    SIEBEL_SSO_DEV_USER       the development user the SSO header carries
+                              (stdio is sso_header mode, dev only)
 
 Optional:
-    SIEBEL_MCP_MODE            standalone (default)
-    SIEBEL_SSO_HEADER          SBL_USER (default)
-    SIEBEL_DEFAULT_PAGE_SIZE   20 (default)
+    SIEBEL_DEFAULT_PAGE_SIZE  20 (default)
     SIEBEL_SYSTEM_PROMPT_PATH  override the bundled system prompt file
-    MCP_API_TOKEN              bearer token guard (unset = no auth)
+    SIEBEL_CONFIG             the consolidated JSON config file
+                              (flat settings plus the auth section)
 """
 
 from __future__ import annotations
@@ -33,15 +33,22 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 
+from .auth_config import load_auth_config
 from .config import load_settings
 from .notifications import McpSessionBroadcaster, make_spec_changed_hook
-from .system_prompt import load_instructions
-from .tools import SessionStore, ToolRegistry
+from .sessions import bind_dev_session
+from .system_prompt import load_instructions, tools_are_read_only
+from .tools import SessionContext, SessionStore, ToolRegistry
 from .watcher import ToolSpecWatcher
 
+# The auth runtime is loaded once at import — an unusable configuration
+# (oauth2 on stdio, sso_header without a dev user, a bad file…) aborts the
+# process before any tool can run, non-zero, with the config error's message.
 settings = load_settings()
+auth = load_auth_config(settings, transport="stdio")
 sessions = SessionStore(settings.session_timeout_ms / 1000)
 registry = ToolRegistry(settings)
 watcher = ToolSpecWatcher(registry, settings)
@@ -50,43 +57,34 @@ watcher = ToolSpecWatcher(registry, settings)
 broadcaster = McpSessionBroadcaster()
 registry.subscribe(make_spec_changed_hook(broadcaster))
 
-_session_tool = registry.session_tool_name
 # LLM-facing server instructions, delivered to the MCP client in the Initialize
 # handshake. Loaded once at import (not hot-reloaded — a change needs a
 # restart, unlike SIEBEL_TOOLS_SPEC_PATH). See system_prompt.py for the override
 # semantics (SIEBEL_SYSTEM_PROMPT_PATH) and the missing-file fallback.
-_INSTRUCTIONS = load_instructions(_session_tool)
+_INSTRUCTIONS = load_instructions(read_only=tools_are_read_only(registry.list_tools()))
 
-# Injected onto every non-session tool's schema at list time. The spec JSON is
-# the source of truth for each tool's own schema (types included); session_id is
-# transport-specific to stdio (the client passes it as a tool argument), so it
-# stays here rather than in the spec file. The session tool's name comes from the
-# spec (registry.session_tool_name), not a hard-coded literal.
-_SESSION_ID_PROP: dict[str, Any] = {
-    "type": "string",
-    "description": (
-        f"Session ID returned by the {_session_tool} tool. "
-        f"Required for every tool call except {_session_tool}."
-    ),
-}
+
+def _process_session() -> SessionContext:
+    """The one process-wide session: created on the first tool call for the
+    configured development user (stdio is sso_header mode, dev only; in demo
+    mode it is a demo session). The store's TTL applies — an expired key
+    transparently creates a new session for the same process."""
+    return sessions.ensure("stdio", lambda session: bind_dev_session(session, settings, auth))
 
 
 async def _list_tools(
     ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
 ) -> ListToolsResult:
     broadcaster.add(getattr(ctx, "session", None))  # capture for tools/list_changed
-    session_tool = registry.session_tool_name
     tools = []
     for t in registry.list_tools():
-        # The registry already serves the final, typed input_schema from the
-        # spec JSON (hot-reloaded by mtime). Copy it so the session_id injection
-        # below never mutates the cached schema dict in the registry.
-        schema = {k: (v.copy() if isinstance(v, dict) else v) for k, v in t["input_schema"].items()}
-        props = dict(schema.get("properties", {}))
-        if t["name"] != session_tool:
-            props["session_id"] = _SESSION_ID_PROP
-        schema["properties"] = props
-        tools.append(Tool(name=t["name"], description=t["description"], input_schema=schema))
+        # The registry serves the final, typed input_schema from the spec JSON
+        # (hot-reloaded by mtime) as-is: no session_id injection — a session
+        # belongs to this process, and no tool takes a session id.
+        annotations = ToolAnnotations.model_validate(t["annotations"]) if t.get("annotations") else None
+        tools.append(
+            Tool(name=t["name"], description=t["description"], input_schema=t["input_schema"], annotations=annotations)
+        )
     return ListToolsResult(tools=tools)
 
 
@@ -96,16 +94,9 @@ async def _call_tool(
     broadcaster.add(getattr(ctx, "session", None))  # capture for tools/list_changed
     name = params.name
     args = dict(params.arguments or {})
-    session_id = args.pop("session_id", None)
-    session = sessions.get(session_id)
-    if name == registry.session_tool_name:
-        session = sessions.create()
-    result = await registry.call(name, args, session)
+    result = await registry.call(name, args, _process_session())
     content = result.get("content") or [{"type": "text", "text": str(result)}]
     texts: list[ContentBlock] = [TextContent(type="text", text=c["text"]) for c in content if c.get("type") == "text"]
-    # Append session_id so Claude can pass it to every subsequent tool call
-    if name == registry.session_tool_name and session is not None:
-        texts.append(TextContent(type="text", text=f"session_id: {session.session_id}"))
     return CallToolResult(content=texts, is_error=bool(result.get("isError")))
 
 
@@ -133,7 +124,13 @@ async def _run() -> None:
 
 
 def main() -> None:
-    """Console-script entry point (``mcp-siebel``)."""
+    """Console-script entry point (``mcp-siebel``).
+
+    The configuration is validated at import (module level): an unusable one
+    (an oauth2 config on the stdio transport, sso_header without a dev user, a
+    bad file…) aborts startup before anything runs, with the config error's
+    message.
+    """
     asyncio.run(_run())
 
 

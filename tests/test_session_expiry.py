@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import time
 
-from fastapi.testclient import TestClient
-
+import mcp_siebel.http_server as http_server
 from mcp_siebel.config import AppSettings
-from mcp_siebel.http_server import app, sessions, settings
+from mcp_siebel.http_server import settings
 from mcp_siebel.tools import SessionStore
 
 
@@ -59,23 +58,20 @@ def test_sweep_removes_only_expired_and_count_reflects_live() -> None:
 
 def test_timeout_is_wired_from_config() -> None:
     # The previously-dead session_timeout_ms now drives the store's TTL.
-    assert sessions._timeout_s == settings.session_timeout_ms / 1000
+    assert http_server.sessions._timeout_s == settings.session_timeout_ms / 1000
     assert isinstance(AppSettings().session_timeout_ms, int)
 
 
-def test_get_session_endpoint_returns_404_when_expired() -> None:
-    client = TestClient(app)
-    session = sessions.create()
-    # Mark it authenticated so a fresh session would pass the 200 check —
-    # that way the 404 below is provably from expiry, not "not authenticated".
-    session.demo_authenticated = True
-
-    fresh = client.get(f"/sessions/{session.session_id}")
-    assert fresh.status_code == 200
-
-    # Age it past the default 30-min timeout.
-    session.created_at = time.monotonic() - (settings.session_timeout_ms / 1000 + 1)
-    expired = client.get(f"/sessions/{session.session_id}")
-    assert expired.status_code == 404
-    # And it has been evicted from the store, not just hidden.
-    assert sessions.get(session.session_id) is None
+def test_expired_implicit_key_is_recreated_for_the_same_caller() -> None:
+    """An expired transport-owned key (process/connection/principal) is
+    transparently recreated: the caller keeps calling, never learns about
+    sessions."""
+    store = _store(timeout_s=10.0)
+    session = store.ensure("stdio")
+    assert store.ensure("stdio") is session
+    # Age it past the timeout.
+    session.created_at = time.monotonic() - 11
+    fresh = store.ensure("stdio")
+    assert fresh is not session
+    assert fresh.session_id == "stdio"
+    assert store.get("stdio") is fresh

@@ -139,7 +139,7 @@ def test_tools_endpoint_etag_and_304() -> None:
     assert etag == '"1"'  # bundled spec -> spec_version 1
     body = r.json()
     assert body["spec_version"] == 1
-    assert any(t["name"] == "authenticate" for t in body["tools"])
+    assert any(t["name"] == "query_data" for t in body["tools"])
 
     # Matching If-None-Match -> 304, empty body.
     r304 = client.get("/tools", headers={"If-None-Match": etag})

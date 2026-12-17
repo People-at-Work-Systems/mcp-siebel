@@ -1,0 +1,16 @@
+{
+  "_comment": "mcp-siebel development configuration. SSO header mode is refused outside environment=dev.",
+  "base_url": "https://siebel-dev.example.com/siebel/v1.0",
+  "verify_tls": true,
+  "ca_bundle": "",
+  "sso_dev_user": "DEVUSER",
+  "tools_spec_path": "",
+  "auth": {
+    "version": 1,
+    "environment": "dev",
+    "mode": "sso_header",
+    "sso_header": {
+      "header_name": "SBL_USER"
+    }
+  }
+}

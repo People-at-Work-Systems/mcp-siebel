@@ -34,6 +34,7 @@ http = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
     "prometheus-fastapi-instrumentator>=0.11",
+    "pyjwt[crypto]>=2.8",  # JWT/JWKS verification of the edge-forwarded token (oauth2 mode); declared explicitly though transitively present via mcp
 ]
 dev = [
     "pytest>=8",

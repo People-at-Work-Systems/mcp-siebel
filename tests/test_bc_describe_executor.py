@@ -243,12 +243,13 @@ async def test_describe_bc_descriptor_non_50257_error_is_masked(tmp_path) -> Non
 
 
 @pytest.mark.asyncio
-async def test_describe_bc_descriptor_bo_not_found_prose_is_text(tmp_path) -> None:
+async def test_describe_bc_descriptor_bo_not_found_prose_is_error(tmp_path) -> None:
     reg = _reg(tmp_path, {"x": _describe(render="describe_bc_prose", bo_schema=True)})
     resp = await reg.call("x", {"business_object": "Nope"}, _auth(_cache(resolve=None)))
-    assert resp.get("isError") is not True  # prose: _text
+    assert resp.get("isError") is True
     assert resp["content"][0]["text"] == (
-        'Business Object "Nope" not found. Use list_business_objects to see available options.'
+        'Business Object "Nope" not found or not REST-enabled. '
+        "List the available Business Objects to see the options."
     )
 
 
@@ -258,7 +259,8 @@ async def test_describe_bc_descriptor_bo_not_found_json_is_error(tmp_path) -> No
     resp = await reg.call("x", {"business_object": "Nope"}, _auth(_cache(resolve=None)))
     assert resp.get("isError") is True  # json: _error
     assert resp["content"][0]["text"] == (
-        'Business Object "Nope" not found. Use list_business_objects to see available options.'
+        'Business Object "Nope" not found or not REST-enabled. '
+        "List the available Business Objects to see the options."
     )
 
 
@@ -285,9 +287,8 @@ async def test_describe_repository_empty_fields_prose(tmp_path) -> None:
     reg = _reg(tmp_path, {"x": _describe(source="repository", render="repository_prose", bo_schema=True)})
     resp = await reg.call("x", {"business_object": "Account"}, _auth(_cache(), _client(repo_fields=[])))
     assert resp["content"][0]["text"] == (
-        "No repository metadata found for Account/Account. "
-        "The workspace metadata API may not be accessible. "
-        "Use describe_business_object for the REST field list instead."
+        "No repository fields found for Account/Account. "
+        "Check the field names, or use describe_business_object for the REST field list."
     )
 
 
@@ -301,7 +302,7 @@ async def test_describe_repository_json(tmp_path) -> None:
         "business_component": "Account",
         "fields": [
             {
-                "name": "Name", "type": "Text", "lov_type": "", "required": True,
+                "name": "Name", "type": "Text", "lov_type": "", "pick_list": "", "required": True,
                 "read_only": False, "calculated": False, "max_length": 30,
             }
         ],
@@ -330,4 +331,4 @@ async def test_describe_unauthenticated_returns_error(tmp_path) -> None:
     reg = _reg(tmp_path, {"x": _describe(source="business_objects", render="list_prose")})
     resp = await reg.call("x", {}, _no_auth())
     assert resp.get("isError") is True
-    assert resp["content"][0]["text"] == "Not authenticated. Call the authenticate tool first."
+    assert resp["content"][0]["text"] == "No Siebel session for this connection."

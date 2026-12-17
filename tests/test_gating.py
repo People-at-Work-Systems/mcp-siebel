@@ -33,6 +33,7 @@ DISABLED_BY_DEFAULT = {
     "download_attachment",
     "delete_record",
     "web_search",
+    "get_employee_responsibilities",
 }
 
 
@@ -74,9 +75,8 @@ def test_list_tools_hides_disabled_tools_by_default() -> None:
     reg = ToolRegistry(AppSettings())
     names = _names(reg)
     assert not (names & DISABLED_BY_DEFAULT), f"disabled tools visible: {names & DISABLED_BY_DEFAULT}"
-    # the 21 enabled tools are present, including the session tool.
-    assert "authenticate" in names
     assert "query_data" in names
+    assert "get_signed_in_user" in names
     assert len(names) == 21
 
 
@@ -228,13 +228,3 @@ async def test_new_tool_call_refused_when_disabled(tmp_path) -> None:
     assert result.get("isError")
     text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
     assert "disabled" in text.lower()
-
-
-# --- the session tool must be enabled ---------------------------------------
-
-
-def test_session_tool_must_be_enabled(tmp_path) -> None:
-    """Disabling the session tool is rejected at load — it would brick the
-    server (no way to establish a session)."""
-    with pytest.raises(_SpecError, match="must be enabled"):
-        _override_one(tmp_path, "authenticate", enabled=False)

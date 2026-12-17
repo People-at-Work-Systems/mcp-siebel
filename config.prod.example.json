@@ -1,0 +1,35 @@
+{
+  "_comment": "mcp-siebel production configuration behind an OAuth edge. Secrets come from environment variables.",
+  "base_url": "https://siebel.example.com/siebel/v1.0",
+  "verify_tls": true,
+  "ca_bundle": "",
+  "http_host": "127.0.0.1",
+  "http_port": 8201,
+  "health_detail": "private",
+  "tools_spec_path": "",
+  "auth": {
+    "version": 1,
+    "environment": "prod",
+    "mode": "oauth2",
+    "oauth2": {
+      "issuer": "https://idp.example.com/realms/example",
+      "inbound": {
+        "token_header": "Authorization",
+        "audience": "https://mcp.example.com/mcp",
+        "required_scopes": ["mcp:siebel"],
+        "clock_skew_seconds": 30,
+        "jwks_cache_seconds": 300,
+        "publish_resource_metadata": true
+      },
+      "downstream": {
+        "strategy": "token_exchange",
+        "client_id": "mcp-siebel",
+        "client_secret_env": "SIEBEL_OAUTH_CLIENT_SECRET",
+        "audience": "siebel-rest"
+      },
+      "identity": {
+        "login_claim": "preferred_username"
+      }
+    }
+  }
+}

@@ -46,8 +46,12 @@ options**. The common fields are:
 | `description` | yes | string | The tool description shown to the model. |
 | `kind` | yes | string | Selects the executor. One of `python`, `bc_query`, `bc_upsert`, `bc_delete`, `bc_describe`, `bc_read`, `static_text`. |
 | `enabled` | **yes** | bool | The single on/off switch. **Mandatory** — there is no silent default, so a deployer opts in to each tool explicitly. Set `false` to hide the tool from `list_tools` and refuse it at `call`. See [Per-tool enabled flag](#per-tool-enabled-flag). |
-| `establishes_session` | no | bool | True for the one tool the transports call to create a session. Exactly one entry must set it; it must also be `enabled: true`. |
-| `input_schema` | yes | object | The MCP `inputSchema` (a JSON Schema). Every property must carry a concrete `type` after `$ref` inlining. |
+| `annotations` | no | object | MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`, `title`), merged over the kind's defaults. |
+| `input_schema` | yes | object | The MCP `inputSchema` (a JSON Schema). Every property must carry a concrete `type` after `$ref` inlining. **No property may be named like a credential or a session id** (`username`, `password`, `passwd`, `token`, `access_token`, `secret`, `credential`, `session_id`, case-insensitive) — that is a load error; sessions are created by the transport, never by a tool. |
+
+`establishes_session` was removed in 0.2.3 — a spec still carrying it fails
+to load with a message saying sessions are created by the transport for the
+resolved caller.
 
 Kind-specific options follow, alphabetically; `input_schema` is conventionally
 last. (The bundled file is normalized to that key order.)
@@ -72,8 +76,8 @@ when `enabled: false`.
 - **Mandatory (fail-closed)** — every entry must set `enabled` explicitly. There
   is no silent default, so an entry that omits it is a **load error**, not
   silently enabled. A deployer opts in to each tool explicitly.
-- **Read-only by default** — the bundled spec sets `enabled: false` on its 8
-  write/delete/external tools and `enabled: true` on the other 21, so the server
+- **Read-only by default** — the bundled spec sets `enabled: false` on its
+  write/delete/external tools and `enabled: true` on the others, so the server
   is read-only out of the box:
 
   | Tool | Kind | Why gated |
@@ -90,13 +94,6 @@ when `enabled: false`.
   clients on the next `tools/list`, and `call()` hot-reloads before dispatch
   too, so a tool flipped to `enabled: false` is refused even when the caller
   never re-listed (see [Hot-reload](#hot-reload)).
-
-### `establishes_session`
-
-Exactly one entry must mark `establishes_session: true`. It must also be
-`enabled: true` (disabling the session tool would brick the server — there would
-be no way to establish a session). The transports read its name from the registry
-(`session_tool_name`) so they need not hard-code a tool name.
 
 ## Argument validation (call time)
 
@@ -138,6 +135,7 @@ service call, a paginated aggregation loop, an external HTTP call).
 | Option | Required | Type | Notes |
 |---|---|---|---|
 | `handler` | yes | string | `mcp_siebel.handlers.<module>:<func>`. The resolver permits **only** modules under `mcp_siebel.handlers`; anything outside is rejected. |
+| `options` | no | object | Handler-specific configuration, validated by the handler at load time; hot-reloaded with the spec. String-keyed JSON object; the loader rejects non-objects. |
 
 No `render`. The bundled `python` tools are `enabled: false` where they mutate data, egress file contents, or call an outside service (`upload_attachment`, `download_attachment`, `web_search`).
 
@@ -454,8 +452,9 @@ no restart of the registry's import graph (the spec is hot-reloaded):
 1. Add an entry under `tools` with the right `kind`, the kind's required
    options, and an `input_schema`. **Set `enabled` explicitly on every entry**
    — it is mandatory (no default): `true` to expose the tool, `false` to hide
-   it; the bundled spec disables its 8 write/delete/external tools with
-   `enabled: false` and sets `enabled: true` on the rest.
+   it; the bundled spec disables its write/delete/external tools with
+   `enabled: false` (plus the opt-in read tool `get_employee_responsibilities`)
+   and sets `enabled: true` on the rest.
 2. Save the file. The next `tools/list` serves the new tool (see
    [Hot-reload](#hot-reload)).
 
@@ -474,14 +473,56 @@ loop, an external HTTP call):
    shared helpers from `mcp_siebel.common` (`_text`, `_error`, `_require_auth`,
    …).
 2. Point the entry's `handler` at `"mcp_siebel.handlers.mydomain:_my_tool"`.
-3. **A code change requires a restart** — only the JSON spec is hot-reloaded;
+3. Optionally declare an `options` block in the entry and read it in the
+   handler from `ctx.tool_options` — tool-specific configuration (mappings,
+   limits, names) lives in the spec, is visible to operators, and is
+   hot-reloaded with it. Offer a module-level
+   `validate_options(options: dict) -> None` (raise `ValueError` on invalid
+   values): the loader calls it on **every** load of the entry, fail-closed —
+   also when the entry carries no `options` block at all (then with `{}`), so
+   a handler can enforce required options at load time. An invalid block (or a
+   missing one the handler requires) aborts the first load (non-zero exit)
+   and a failed reload keeps the last valid tool set. The `options` of a call
+   and its handler always come from the same spec version.
+4. **A code change requires a restart** — only the JSON spec is hot-reloaded;
    handler modules are imported once. (Adding a brand-new handler module also
    requires a restart; the resolver imports it by name.)
+
+An `options`-only change (no name/description/schema change) **does** swap the
+registry snapshot on reload, so the handler sees the new values on its next
+call without a restart — but it does **not** bump `spec_version`/fire
+`tools/list_changed`, because clients see neither `options` nor any exposed
+change (same mechanism as a `preferred_fields`-only edit).
 
 Framework code (executors, renderers, `tools`, `kinds`) must not import from
 `mcp_siebel.handlers` — handlers are the escape hatch, not a framework
 dependency. This invariant is pinned by
 `tests/test_framework_no_handler_imports.py`.
+
+#### In-repo example: the responsibility lookup
+
+`get_employee_responsibilities` (bundled, `enabled: false` — operator opt-in)
+carries its Siebel mapping in the entry's `options` block:
+
+```json
+"options": {
+  "business_object": "Employee ERM",
+  "business_component": "Employee",
+  "child_component": "Responsibility",
+  "login_field": "Login Name",
+  "id_field": "Id",
+  "name_field": "Name",
+  "view_mode": "Organization"
+}
+```
+
+The mapping is **maintained in the spec** (bundled or operator-supplied via
+`SIEBEL_TOOLS_SPEC_PATH`), validated at load time by the handler's
+`validate_options`, and hot-reloaded with it. An empty `view_mode` omits the
+`ViewMode` parameter (the 0.2.2 request shape). The names are the candidate
+mapping — **verify them against the target installation** (REST-enabled BO/BC,
+child relation, field names, whether the target honours `ViewMode`); the tool
+does not guess or try other visibilities.
 
 ## Hot-reload
 
@@ -501,7 +542,7 @@ reloads if its mtime changed. `SIEBEL_TOOLS_SPEC_WATCH=false` disables the
 watcher; the lazy fallback still applies either way.
 
 Every reload re-runs the full pipeline (parse with duplicate-key detection →
-deref `$ref` → validate → per-entry kind + executor + enabled/session-rule
+deref `$ref` → validate → per-entry kind + executor + `enabled`
 resolution) and, on success, builds a fresh immutable **snapshot** and swaps
 the single registry reference under its lock. `list_tools()` and `call()` read
 that reference exactly once per request, so a request never mixes data from two
@@ -509,10 +550,12 @@ spec versions. The snapshot carries a monotonic `spec_version` and a SHA-256
 `content_hash` of the *exposed* tool list (the filtered set clients see);
 `/health` reports both.
 
-- **What is reloaded:** the tool entries and the `preferred_fields` mapping
-  (both rebuilt on every successful reload, so a `preferred_fields`-only edit
-  reaches handlers on their next call even though it leaves the exposed tool
-  list unchanged).
+- **What is reloaded:** the tool entries, the `preferred_fields` mapping and
+  the python-kind `options` blocks (all rebuilt on every successful reload, so
+  a `preferred_fields`- or `options`-only edit reaches handlers on their next
+  call even though it leaves the exposed tool list — and thus
+  `spec_version`/`content_hash`, which clients see — unchanged; no
+  `tools/list_changed` is sent for such an edit).
 - **Fail-fast vs keep-last-valid:** a failure on the very first load (no last
   valid set) aborts startup — the process exits non-zero with a clear error
   naming the offending entry and rule. A failure on a later reload is non-fatal:
