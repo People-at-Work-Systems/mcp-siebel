@@ -54,7 +54,18 @@ jobs:
           python-version: "3.12"
       - name: base install (no extras)
         run: pip install .
+      - name: without a dev user, the stdio import refuses to start
+        # 0.2.3 fail-closed rule: sso_header mode (the no-config default)
+        # requires SIEBEL_SSO_DEV_USER — the import must abort, not run open.
+        run: |
+          if python -c "import mcp_siebel.stdio" 2>/dev/null; then
+            echo "ERROR: stdio imported without SIEBEL_SSO_DEV_USER — fail-closed rule broken"; exit 1
+          else
+            echo "ok: stdio import refused without SIEBEL_SSO_DEV_USER"
+          fi
       - name: stdio imports without fastapi
+        env:
+          SIEBEL_SSO_DEV_USER: ci-isolation-check
         run: |
           python -c "import mcp_siebel.stdio"
           python -c "import sys; import mcp_siebel.stdio; assert 'fastapi' not in sys.modules"
