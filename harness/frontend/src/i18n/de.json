@@ -1,0 +1,14 @@
+{
+  "app.title": "mcp-siebel harness",
+  "app.subtitle": "Referenz-Chat für den Siebel-MCP-Server",
+  "app.skeletonNote": "Gerüst der Harness-Oberfläche (WP1). Die Chat-Oberfläche erscheint mit Release 0.3.0.",
+  "chat.newConversation": "Neue Unterhaltung",
+  "chat.placeholder": "Fragen Sie nach Ihren Siebel-Daten…",
+  "chat.send": "Senden",
+  "common.language": "Sprache",
+  "common.loading": "Wird geladen…",
+  "error.title": "Etwas ist schiefgelaufen",
+  "error.retry": "Erneut versuchen",
+  "signedOut.title": "Sie sind abgemeldet",
+  "signedOut.signIn": "Anmelden"
+}

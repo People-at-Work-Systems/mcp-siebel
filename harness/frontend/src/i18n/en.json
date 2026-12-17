@@ -1,0 +1,14 @@
+{
+  "app.title": "mcp-siebel harness",
+  "app.subtitle": "Reference chat for the Siebel MCP server",
+  "app.skeletonNote": "Skeleton of the harness UI (WP1). The chat interface ships with release 0.3.0.",
+  "chat.newConversation": "New conversation",
+  "chat.placeholder": "Ask about your Siebel data…",
+  "chat.send": "Send",
+  "common.language": "Language",
+  "common.loading": "Loading…",
+  "error.title": "Something went wrong",
+  "error.retry": "Try again",
+  "signedOut.title": "You are signed out",
+  "signedOut.signIn": "Sign in"
+}
