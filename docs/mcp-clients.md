@@ -200,7 +200,7 @@ mcp-siebel-http   # listens on 0.0.0.0:8201; MCP SSE stream at /sse
 # Optionally guard it:  MCP_API_TOKEN=secret mcp-siebel-http
 ```
 
-**Two transports.** In `sso_header` mode (the 0.2.2 default) the legacy SSE
+**Two transports.** In `sso_header` mode (the default without an `auth` section) the legacy SSE
 stream at `/sse` is served. In `oauth2` mode (personal sign-in, 0.2.3) the
 MCP transport is **Streamable HTTP at `/mcp`**, every request needs the
 verified bearer token from your OAuth edge, and the legacy SSE endpoints are
