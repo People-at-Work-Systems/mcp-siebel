@@ -1,0 +1,30 @@
+{
+  "_comment": "mcp-siebel inside the local harness stack (oauth2 mode, dev environment). The Siebel mock runs behind Traefik's INTERNAL entrypoint only (https://siebel.localhost:8444 — not published to the host). The CA bundle is the stack's mkcert root CA. Client secret from the environment (SIEBEL_OAUTH_CLIENT_SECRET), set by compose from .env. For the poc profile the hostnames, issuer and environment differ (WP7); for a real Siebel the base_url points at the customer's Application Interface (real-siebel profile).",
+  "base_url": "https://siebel.localhost:8444/siebel/v1.0",
+  "ca_bundle": "/certs/rootCA.pem",
+  "http_host": "0.0.0.0",
+  "http_port": 8201,
+  "auth": {
+    "version": 1,
+    "environment": "dev",
+    "mode": "oauth2",
+    "oauth2": {
+      "issuer": "https://auth.localhost/realms/siebel-example",
+      "inbound": {
+        "token_header": "Authorization",
+        "audience": "https://mcp.localhost/mcp",
+        "required_scopes": ["mcp:siebel"],
+        "publish_resource_metadata": true
+      },
+      "downstream": {
+        "strategy": "token_exchange",
+        "client_id": "mcp-siebel",
+        "client_secret_env": "SIEBEL_OAUTH_CLIENT_SECRET",
+        "audience": "siebel-rest"
+      },
+      "identity": {
+        "login_claim": "siebel_user"
+      }
+    }
+  }
+}

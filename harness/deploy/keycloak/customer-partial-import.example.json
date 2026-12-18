@@ -53,6 +53,30 @@
       ]
     },
     {
+      "name": "basic",
+      "description": "The sub claim (KC 26 mints it via this scope, not hard-coded \u2014 imported realms get no sub without it, and every token consumer requires one)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "sub",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "name": "mcp:siebel",
       "description": "Puts the mcp-siebel audience into user tokens (K2)",
       "protocol": "openid-connect",
@@ -135,6 +159,38 @@
         "include.in.token.scope": "true",
         "display.on.consent.screen": "false"
       }
+    },
+    {
+      "name": "siebel-rest-audience",
+      "description": "Siebel audiences for K1 tokens: the exchange target (K3) and the introspection client (K4) \u2014 KC 26 introspection answers only for audiences of the token",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-siebel-rest",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "siebel-rest",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-siebel-introspect",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "siebel-introspect",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "clients": [
@@ -154,9 +210,11 @@
         "standard.token.exchange.enabled": "true"
       },
       "defaultClientScopes": [
+        "basic",
         "siebel-user",
         "data",
-        "service"
+        "service",
+        "siebel-rest-audience"
       ]
     },
     {
@@ -175,7 +233,7 @@
     },
     {
       "clientId": "siebel-introspect",
-      "description": "K4 \u2014 introspection client used by Siebel AI (the mock uses it too)",
+      "description": "K4 \u2014 introspection client for Siebel AI (and the mock). KC >= 26.6.2 introspects only for clients in the token audience; the compatibility switch below is the documented escape for introspection clients.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -185,7 +243,10 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [],
       "webOrigins": [],
-      "defaultClientScopes": []
+      "defaultClientScopes": [],
+      "attributes": {
+        "allow.token.introspection.without.audience.check": "true"
+      }
     },
     {
       "clientId": "harness",
@@ -208,9 +269,12 @@
         "post.logout.redirect.uris": "https://chat.<domain>"
       },
       "defaultClientScopes": [
+        "basic",
         "roles",
         "mcp:siebel",
-        "siebel-user"
+        "siebel-user",
+        "data",
+        "service"
       ]
     },
     {
@@ -229,9 +293,12 @@
       "webOrigins": [],
       "attributes": {},
       "defaultClientScopes": [
+        "basic",
         "roles",
         "mcp:siebel",
-        "siebel-user"
+        "siebel-user",
+        "data",
+        "service"
       ]
     },
     {
@@ -253,9 +320,12 @@
         "pkce.code.challenge.method": "S256"
       },
       "defaultClientScopes": [
+        "basic",
         "roles",
         "mcp:siebel",
-        "siebel-user"
+        "siebel-user",
+        "data",
+        "service"
       ]
     }
   ]

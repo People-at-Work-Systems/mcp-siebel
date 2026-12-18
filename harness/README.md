@@ -28,9 +28,11 @@ eval/       evaluation suites and ground-truth scripts (WP8)
 
 ## Quick start
 
-The example stack (WP2a): Traefik, the example Keycloak with its Postgres, and
-the one-shot realm setup. The MCP server, the Siebel mock, the harness
-container and the LLM mock follow in WP2b.
+The local stack (WP2): Traefik, the example Keycloak with its Postgres and
+one-shot realm setup, mcp-siebel (oauth2 mode) and the Siebel mock (behind
+Traefik's internal entrypoint only). The harness container, the LLM mock and
+the profiles for a real Siebel / a customer IdP / a PoC domain follow in
+later work packages.
 
 ```bash
 brew install mkcert                       # once; on Linux see the mkcert README
@@ -38,7 +40,8 @@ mkcert -install                           # once, in a real terminal (trusts *.l
 cp harness/deploy/.env.example harness/deploy/.env   # fill in every change-me
 make certs && make up
 curl --cacert harness/deploy/certs/rootCA.pem https://auth.localhost/realms/siebel-example
-# sign in as cable / ccheng / mnash (password from KC_SAMPLE_PASSWORD)
+KC_SAMPLE_PASSWORD=... uv run python harness/eval/external_mcp_client.py --user cable
+#   → the full external-client flow: discovery, PKCE sign-in, token, tool calls
 make down
 ```
 

@@ -119,12 +119,14 @@ troubleshooting table live in the guide for identity teams:
 
 ## Local sandbox
 
-`dev/edge-sandbox/` contains a docker-compose reference setup (Keycloak with
-a placeholder realm, an edge proxy, mcp-siebel and a Siebel mock) so the
-whole path — edge login → token verification → exchange → protected Siebel
-read as two users — can be exercised locally before any customer session.
-It is a test/dev aid only: nothing in it is part of the server package, and
-no productive realm exports are included.
+The harness stack of release 0.3.0 (`harness/deploy/`, `make certs && make up`
+from the repository root) replaces the old `dev/edge-sandbox/`: Traefik as
+the edge, an example Keycloak realm, mcp-siebel and a Siebel mock that
+introspects every bearer token — so the whole path — edge login → token
+verification → exchange → protected Siebel read per user — can be exercised
+locally before any customer session. It is a test/dev aid only: nothing in
+it is part of the server package, and no productive realm exports are
+included. See `harness/README.md`.
 
 ## `/health` behind a proxy
 

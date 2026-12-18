@@ -21,6 +21,11 @@ entryPoints:
           permanent: true
   websecure:
     address: ":443"
+  # The internal entrypoint: published only inside the compose network (never
+  # mapped to the host), so the Siebel mock is reachable from the stack's
+  # containers (https://siebel.localhost:8444) but not from the outside.
+  internal:
+    address: ":8444"
   # Internal entrypoint for Traefik's own healthcheck (never published).
   traefik:
     address: ":8082"

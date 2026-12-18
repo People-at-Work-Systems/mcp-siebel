@@ -17,8 +17,47 @@ http:
       middlewares:
         - strip-identity-headers
 
+    # mcp-siebel: ONLY the MCP transport and its RFC 9728 metadata are
+    # published. /health, /metrics and the REST routes are never routed.
+    mcp:
+      rule: "Host(`mcp.localhost`) && PathPrefix(`/mcp`)"
+      entryPoints:
+        - websecure
+      service: mcp-siebel
+      tls: true
+      middlewares:
+        - strip-identity-headers
+        - no-buffer
+    mcp-metadata:
+      rule: "Host(`mcp.localhost`) && PathPrefix(`/.well-known/oauth-protected-resource`)"
+      entryPoints:
+        - websecure
+      service: mcp-siebel
+      tls: true
+      middlewares:
+        - strip-identity-headers
+
+    # The Siebel mock: only on the internal entrypoint (not published to the
+    # host), so nothing outside the compose network can reach it.
+    siebel-mock:
+      rule: "Host(`siebel.localhost`)"
+      entryPoints:
+        - internal
+      service: siebel-mock
+      tls: true
+      middlewares:
+        - strip-identity-headers
+
   services:
     keycloak:
       loadBalancer:
         servers:
           - url: "http://keycloak:8080"
+    mcp-siebel:
+      loadBalancer:
+        servers:
+          - url: "http://mcp-siebel:8201"
+    siebel-mock:
+      loadBalancer:
+        servers:
+          - url: "http://siebel-mock:8490"

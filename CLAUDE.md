@@ -75,9 +75,12 @@ docs/                  tool-specs.md, configuration.md (the one config reference
                        incl. the auth section), deployment-edge.md,
                        tool-verification.md, windows-service.md, mcp-clients.md,
                        examples/, reviews/, specs/
-dev/edge-sandbox/      local docker-compose edge sandbox (Keycloak placeholder,
-                       Siebel mock) — a test/dev aid, never in the wheel;
-                       dev/generate_config_schema.py regenerates config.schema.json
+dev/                   dev/generate_config_schema.py regenerates
+                       config.schema.json
+harness/               the reference host application of release 0.3.0 (BFF +
+                       chat UI + container stack), strictly separate from the
+                       server — see the repo Makefile and handoff/0.3.0/;
+                       never imported by the server, never in the wheel
 ```
 
 Entry points: `mcp-siebel` → `stdio:main`; `mcp-siebel-http` → `_http_entry:main`.

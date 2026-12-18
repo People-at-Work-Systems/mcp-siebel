@@ -108,6 +108,44 @@ services:
       retries: 30
       start_period: 30s
 
+  mcp-siebel:
+    # The MCP server in the stack (oauth2 mode; build file under
+    # harness/deploy/mcp-siebel/ is the one server-side change PLAN.md
+    # section 10 allows). Not published — Traefik routes only /mcp and the
+    # RFC 9728 metadata to it.
+    build:
+      context: ../..
+      dockerfile: harness/deploy/mcp-siebel/Dockerfile
+    restart: unless-stopped
+    environment:
+      SIEBEL_CONFIG: /config/config.json
+      SIEBEL_OAUTH_CLIENT_SECRET: ${MCP_SIEBEL_CLIENT_SECRET:?MCP_SIEBEL_CLIENT_SECRET must be set in .env}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      - ./mcp-siebel/config.json:/config/config.json:ro
+      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+    networks: ["stack"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  siebel-mock:
+    # The Siebel 26.x REST mock: introspects every bearer token at Keycloak
+    # (siebel-introspect) and serves per-user data. Reachable only on the
+    # internal entrypoint (https://siebel.localhost:8444), never from the host.
+    build:
+      context: ./siebel-mock
+    restart: unless-stopped
+    environment:
+      INTROSPECT_CLIENT_SECRET: ${SIEBEL_INTROSPECT_SECRET:?SIEBEL_INTROSPECT_SECRET must be set in .env}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+    networks: ["stack"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
   keycloak-setup:
     # One-shot: after the realm import, set the client secrets and the sample
     # user passwords from .env (they are deliberately not in realm-example.json).
