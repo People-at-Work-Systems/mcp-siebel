@@ -80,13 +80,13 @@ See `docs/harness/deploy-local.md`. In short: `brew install mkcert; mkcert -inst
 - The harness is PoC-grade: no HA, backups or hardening.
 
 ## Release checklist (for the maintainer)
-- [ ] **O1**: author's confirmation that the ported eval material may be published under MIT (or remove it); then update the "pending confirmation" sentence in `harness/README.md`.
-- [ ] **O3**: customer Siebel team's decision on scope `workspace` (or keep `describe_repository` disabled in that deployment); no code change needed.
-- [ ] Decide on `handoff/0.3.0/`: remove before merging to `main`, or move to `docs/releases/0.3.0/`; record the decision (DECISIONS.md or the merge commit).
+- [x] **O1**: confirmed by the maintainer; the "pending" sentence in `harness/README.md` is removed.
+- [x] **O3**: accepted by the maintainer (scope `workspace` for ordinary users).
+- [ ] `handoff/0.3.0/`: **kept for now** (branch goes to the team for manual testing); decide on removal or moving to `docs/releases/0.3.0/` after the tests and before the merge.
 - [ ] Review the branch (153+ files; `git diff main --stat`); the plan's rule that nothing is pushed without approval still holds.
 - [ ] Optionally run the real-model suites and store the reports; run `tool_smoke --target siebel` against a real Siebel when available.
 - [ ] Set up the runner per `docs/harness/ci-runner.md`, push the branch, confirm GitHub CI is green: `ci.yml`, `harness.yml` (backend, frontend, UI tests) **and `harness-e2e.yml`** (first run likely needs fixes on the VM — see ci-runner.md).
-- [ ] Confirm the version: `pyproject.toml` is 0.3.0 (the harness backend and frontend are 0.3.0); set the CHANGELOG date to the actual release date.
+- [ ] Confirm the version: `pyproject.toml` is 0.3.0 (the harness backend and frontend are 0.3.0); the CHANGELOG entry reads "unreleased"; set the date when the maintainer declares the release.
 - [ ] Re-read `CHANGELOG.md` 0.3.0 "Known limits" — it must still be true at release time.
 - [ ] Docs links: `README.md`, `ROADMAP.md`, `docs/harness/*`, `docs/deployment-edge.md`, `docs/keycloak-integration.md` (a link check was clean in this session).
 - [ ] Merge to `main`, tag `v0.3.0`, push — maintainer's action only. The release workflow cuts a GitHub Release on a `v*` tag; PyPI publishing is deferred to 0.4.0 per the roadmap.

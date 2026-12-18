@@ -130,7 +130,5 @@ re-written from its scripts of the same names. All of it is re-implemented
 here — no code was copied from the Go program. Changes against the original:
 "Who am I signed in as?" now expects `get_signed_in_user` (the `authenticate`
 tool is gone), and each suite gained off-topic and ambiguous prompts for the
-topic filter. **Open item O1:** publishing this derived material under the MIT
-licence needs the author's confirmation, which has not been given yet — the
-maintainer confirms it before the 0.3.0 release; until then treat the files in
-`eval/suites/` and the three ported scripts as pending that confirmation.
+topic filter. The maintainer has confirmed that publishing this derived material under the MIT
+licence is agreed.
