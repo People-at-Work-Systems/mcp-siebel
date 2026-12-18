@@ -4,6 +4,74 @@ All notable changes to mcp-siebel are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-18 — harness: browser chat, host-side sign-in, extended guardrails
+
+**The MCP server is unchanged** apart from its version number: no source file
+under `src/` differs from 0.2.3. This release adds the **harness** (`harness/`),
+a reference host application kept strictly separate from the server — its own
+package, dependencies and CI; the server never imports it, the harness never
+imports the server, and nothing under `harness/` is in the server wheel (both
+directions are pinned by tests).
+
+**Removed**
+- **`dev/edge-sandbox/`** (nginx + a Keycloak placeholder realm + Siebel mock).
+  Its content moved into, and was extended in, the harness stack
+  (`harness/deploy/`): Traefik instead of nginx, the example realm
+  `siebel-example`, the Siebel mock. `docs/deployment-edge.md`, `docs/mcp-clients.md`
+  and `CLAUDE.md` point there now.
+
+### Added
+- **Harness backend** (`harness/backend`, Python 3.12, FastAPI): backend-for-frontend
+  with OIDC authorization code + PKCE (confidential client), server-side sessions
+  with tokens encrypted at rest, refresh and logout; an MCP client that calls
+  mcp-siebel over Streamable HTTP with the signed-in person's own access token; an
+  agent loop with confirmation before any tool that is not `readOnlyHint: true`;
+  streamed turns (Server-Sent Events); stored conversations. LLM providers:
+  OpenAI-compatible `/chat/completions` and the Anthropic Messages API, selected
+  by configuration.
+- **Harness frontend** (`harness/frontend`, Next.js static export + Tailwind): chat
+  with streaming, Markdown tables (images are never rendered), tool cards, a
+  confirmation dialog, conversation list, admin audit page; English and German.
+- **Extended guardrails in the harness:** a configurable harness prompt after the
+  server's instructions; a tool policy per role (annotation classes or tool names,
+  deny wins); a topic filter (`off`, `rules`, `rules+llm`); per-user rate limit,
+  message-size, tool-round and tool-result limits; an audit log with an admin API
+  and view. Harness guardrails only narrow what the server allows.
+- **Container stack** (`harness/deploy`, `make certs && make up`): Traefik (mkcert
+  locally), an example Keycloak with Postgres and the realm `siebel-example`
+  (users `cable`, `ccheng`, `mnash`), mcp-siebel in `oauth2` mode, a Siebel mock
+  that introspects every bearer token and serves per-user data, a scripted
+  `llm-mock`. A `customer-idp` profile runs the stack against a customer's own
+  Keycloak ([`docs/harness/deploy-poc.md`](docs/harness/deploy-poc.md)).
+- **Keycloak integration guide** ([`docs/keycloak-integration.md`](docs/keycloak-integration.md)):
+  what a customer's identity team creates (K1–K9), a partial-import example,
+  scripted verification (`harness/eval/idp_verify.py`) and troubleshooting,
+  validated against Keycloak 26.8.
+- **Evaluation tooling** (`harness/eval`): EN/DE prompt suites, a suite runner with
+  per-turn checks, ground-truth and tool-smoke scripts, edge and token-exchange
+  checks, an external MCP client check. Derived from the first customer test
+  (attribution in `harness/README.md`).
+- **CI:** `harness.yml` (backend, frontend, UI tests on GitHub-hosted runners) and
+  `harness-e2e.yml` (container end-to-end on a self-hosted runner; push and manual
+  runs only, never pull requests — [`docs/harness/ci-runner.md`](docs/harness/ci-runner.md)).
+- **Docs:** [`docs/harness/`](docs/harness/) — architecture, configuration,
+  guardrails (with privacy notes), local deployment, PoC deployment, host
+  integration guide, evaluation, CI runner. `docs/deployment-edge.md` gained a
+  Traefik reference setup.
+
+### Fixed
+- CI: the stdio isolation check provides `SIEBEL_SSO_DEV_USER` (on `main` before
+  this release).
+
+### Known limits
+- Verified on the local stack with the mocks: `make test`, `make e2e`,
+  `make eval-tools`, `eval-edge` and `eval-smoke` in both topic-filter modes.
+- **Not run:** the full suites with a real LLM, `tool_smoke --target siebel`
+  against a real Siebel, `harness-e2e.yml` on a runner (none exists yet), and
+  the public-domain and `real-siebel` variants of the stack (checklists only).
+- The harness is PoC-grade example code: one worker (in-memory rate limiter and
+  pending confirmations), no high availability, no backups.
+
 ## [0.2.3] - 2026-12-17 — personal Siebel sign-in (OAuth2), responsibilities, no credential tool
 
 **Breaking changes** (each in bold below):
