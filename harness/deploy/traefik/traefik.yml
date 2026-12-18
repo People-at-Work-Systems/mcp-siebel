@@ -1,7 +1,8 @@
 # Traefik static configuration (harness stack — PLAN.md section 6.1).
 # Dynamic configuration lives in ./dynamic/. The ACME resolver is declared
 # here; locally no router uses it (nothing contacts Let's Encrypt unless the
-# `poc` profile routes request it — WP7 wires that up).
+# public router asks for it — see docs/harness/deploy-poc.md, section 3; that
+# variant is a documented checklist, not a compose profile).
 
 global:
   sendAnonymousUsage: false

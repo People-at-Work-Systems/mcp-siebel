@@ -9,7 +9,7 @@ COMPOSE := docker compose -f harness/deploy/compose.yaml
 # enabled (the bundled spec disables every write tool).
 E2E_SPEC := /specs/tool_specs.e2e.json
 
-.PHONY: certs up down test e2e e2e-stack eval
+.PHONY: certs up down up-customer-idp down-customer-idp test e2e e2e-stack eval
 
 certs:
 	bash harness/deploy/certs/scripts/certs.sh
@@ -19,6 +19,15 @@ up:
 
 down:
 	$(COMPOSE) --profile example-idp down
+
+# A customer's IdP instead of the example Keycloak (IDP_* in harness/deploy/.env,
+# see docs/harness/deploy-poc.md). Starts nothing of the example IdP; the
+# idp-check one-shot must pass first.
+up-customer-idp:
+	$(COMPOSE) --profile customer-idp up -d
+
+down-customer-idp:
+	$(COMPOSE) --profile customer-idp down
 
 test:
 	cd harness/backend && uv run python -m pytest -q

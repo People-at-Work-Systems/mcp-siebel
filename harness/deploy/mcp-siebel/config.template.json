@@ -1,0 +1,32 @@
+{
+  "_comment": "mcp-siebel inside the harness stack (oauth2 mode). A TEMPLATE: render_config.py fills the ${NAME:-default} values from the environment at container start, so the same file serves the example Keycloak (defaults) and a customer IdP (profile customer-idp, values from .env). The Siebel mock runs behind Traefik's INTERNAL entrypoint only. The CA bundle is the stack's CA file (CA_BUNDLE_FILE). The client secret is not here: client_secret_env names the environment variable compose sets from .env. For a real Siebel set SIEBEL_BASE_URL in .env (real-siebel profile).",
+  "base_url": "${SIEBEL_REST_URL:-https://siebel.localhost:8444/siebel/v1.0}",
+  "ca_bundle": "/certs/rootCA.pem",
+  "http_host": "0.0.0.0",
+  "http_port": 8201,
+  "auth": {
+    "version": 1,
+    "environment": "${MCP_ENVIRONMENT:-dev}",
+    "mode": "oauth2",
+    "oauth2": {
+      "issuer": "${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}",
+      "inbound": {
+        "token_header": "Authorization",
+        "audience": "${MCP_AUDIENCE:-https://mcp.localhost/mcp}",
+        "required_scopes": [
+          "${MCP_REQUIRED_SCOPE:-mcp:siebel}"
+        ],
+        "publish_resource_metadata": true
+      },
+      "downstream": {
+        "strategy": "token_exchange",
+        "client_id": "${IDP_MCP_CLIENT_ID:-mcp-siebel}",
+        "client_secret_env": "SIEBEL_OAUTH_CLIENT_SECRET",
+        "audience": "${IDP_SIEBEL_AUDIENCE:-siebel-rest}"
+      },
+      "identity": {
+        "login_claim": "${IDP_LOGIN_CLAIM:-siebel_user}"
+      }
+    }
+  }
+}

@@ -30,6 +30,7 @@ dependencies = [
 dev = [
     "pytest>=8",
     "httpx>=0.28",  # FastAPI TestClient transport (the harness test suite uses it)
+    "pyyaml>=6",  # the compose-file structure test
     "ruff",
     "mypy",
 ]

@@ -24,6 +24,18 @@ networks:
   stack:
     name: mcp-siebel-harness
 
+# What every service that talks to the IdP waits for. Exactly one of the two
+# exists in any run: the example Keycloak (profile example-idp) or the
+# one-shot discovery check (profile customer-idp). `required: false` makes
+# compose ignore the one whose profile is not active.
+x-idp-ready: &idp-ready
+  keycloak:
+    condition: service_healthy
+    required: false
+  idp-check:
+    condition: service_completed_successfully
+    required: false
+
 services:
   traefik:
     image: traefik:v3.8.3
@@ -118,21 +130,36 @@ services:
       dockerfile: harness/deploy/mcp-siebel/Dockerfile
     restart: unless-stopped
     environment:
-      SIEBEL_CONFIG: /config/config.json
+      SIEBEL_CONFIG: /tmp/config.json
+      # Values for the rendered config template (defaults = example Keycloak).
+      IDP_ISSUER: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}
+      IDP_MCP_CLIENT_ID: ${IDP_MCP_CLIENT_ID:-mcp-siebel}
+      IDP_SIEBEL_AUDIENCE: ${IDP_SIEBEL_AUDIENCE:-siebel-rest}
+      IDP_LOGIN_CLAIM: ${IDP_LOGIN_CLAIM:-siebel_user}
+      MCP_AUDIENCE: ${MCP_AUDIENCE:-https://mcp.localhost/mcp}
+      MCP_REQUIRED_SCOPE: ${MCP_REQUIRED_SCOPE:-mcp:siebel}
+      MCP_ENVIRONMENT: ${MCP_ENVIRONMENT:-dev}
+      # Not named SIEBEL_BASE_URL on purpose: the server reads that one itself and an empty value would override the file.
+      SIEBEL_REST_URL: ${SIEBEL_BASE_URL:-}
       # Empty = the bundled tool spec (write tools disabled). `make e2e` sets
       # it to the generated spec that enables one write tool (create_record)
       # so the confirmation flow can be exercised; see mcp-siebel/make_e2e_spec.py.
       SIEBEL_TOOLS_SPEC_PATH: ${MCP_TOOLS_SPEC:-}
       SIEBEL_OAUTH_CLIENT_SECRET: ${MCP_SIEBEL_CLIENT_SECRET:?MCP_SIEBEL_CLIENT_SECRET must be set in .env}
       SSL_CERT_FILE: /certs/rootCA.pem
+    # The auth section has no environment overrides, so the config is a
+    # template rendered at start (render_config.py) — see config.template.json.
+    command:
+      - sh
+      - -c
+      - python /config/render_config.py /config/config.template.json /tmp/config.json && exec mcp-siebel-http
     volumes:
-      - ./mcp-siebel/config.json:/config/config.json:ro
+      - ./mcp-siebel/config.template.json:/config/config.template.json:ro
+      - ./mcp-siebel/render_config.py:/config/render_config.py:ro
       - ./mcp-siebel/specs:/specs:ro
-      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
     networks: ["stack"]
-    depends_on:
-      keycloak:
-        condition: service_healthy
+    depends_on: *idp-ready
 
   siebel-mock:
     # The Siebel 26.x REST mock: introspects every bearer token at Keycloak
@@ -142,14 +169,14 @@ services:
       context: ./siebel-mock
     restart: unless-stopped
     environment:
+      INTROSPECTION_URL: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}/protocol/openid-connect/token/introspect
+      INTROSPECT_CLIENT_ID: ${IDP_INTROSPECT_CLIENT_ID:-siebel-introspect}
       INTROSPECT_CLIENT_SECRET: ${SIEBEL_INTROSPECT_SECRET:?SIEBEL_INTROSPECT_SECRET must be set in .env}
       SSL_CERT_FILE: /certs/rootCA.pem
     volumes:
-      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
     networks: ["stack"]
-    depends_on:
-      keycloak:
-        condition: service_healthy
+    depends_on: *idp-ready
 
   harness:
     # The BFF + the static chat UI on chat.localhost (WP3: sign-in, sessions).
@@ -162,6 +189,12 @@ services:
     restart: unless-stopped
     environment:
       HARNESS_CONFIG: /config/harness.config.json
+      HARNESS_PUBLIC_BASE_URL: ${HARNESS_PUBLIC_BASE_URL:-https://chat.localhost}
+      # The IdP side (defaults = example Keycloak; a customer IdP via .env).
+      HARNESS_OIDC__ISSUER: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}
+      HARNESS_OIDC__CLIENT_ID: ${IDP_HARNESS_CLIENT_ID:-harness}
+      HARNESS_OIDC__LOGIN_CLAIM: ${IDP_LOGIN_CLAIM:-siebel_user}
+      HARNESS_OIDC__ROLE_CLAIM: ${IDP_ROLE_CLAIM:-realm_access.roles}
       HARNESS_OAUTH_CLIENT_SECRET: ${HARNESS_CLIENT_SECRET:?HARNESS_CLIENT_SECRET must be set in .env}
       HARNESS_ENCRYPTION_KEY: ${HARNESS_ENCRYPTION_KEY:?HARNESS_ENCRYPTION_KEY must be set in .env (a Fernet key, see .env.example)}
       # The model provider: the scripted llm-mock unless .env says otherwise
@@ -172,13 +205,14 @@ services:
       HARNESS_LLM_API_KEY: ${HARNESS_LLM_API_KEY:-}
       SSL_CERT_FILE: /certs/rootCA.pem
     volumes:
-      - ./harness.config.example.json:/config/harness.config.json:ro
-      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+      # HARNESS_CONFIG_FILE: a customer copy of the example config (for example
+      # with their own role names under guardrails.roles).
+      - ${HARNESS_CONFIG_FILE:-./harness.config.example.json}:/config/harness.config.json:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
       - harness-data:/data
     networks: ["stack"]
     depends_on:
-      keycloak:
-        condition: service_healthy
+      <<: *idp-ready
       llm-mock:
         condition: service_started
     healthcheck:
@@ -195,6 +229,26 @@ services:
     build:
       context: ./llm-mock
     restart: unless-stopped
+    networks: ["stack"]
+
+  idp-check:
+    # customer-idp: before anything starts, fetch the IdP's OIDC discovery
+    # document over TLS with the stack's CA bundle and compare its `issuer`
+    # with IDP_ISSUER. Catches a wrong URL, an untrusted certificate (add the
+    # IdP's CA to CA_BUNDLE_FILE) or a hostname the containers cannot resolve
+    # before it shows up as a confusing login error.
+    image: python:3.12-slim
+    profiles: ["customer-idp"]
+    restart: "no"
+    environment:
+      # Empty is an error in the script (the other services default to the
+      # example realm; this check must not).
+      IDP_ISSUER: ${IDP_ISSUER:-}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      - ./keycloak/idp_check.py:/check/idp_check.py:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
+    command: ["python", "/check/idp_check.py"]
     networks: ["stack"]
 
   keycloak-setup:
