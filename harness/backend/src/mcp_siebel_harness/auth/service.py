@@ -50,6 +50,10 @@ class LoginFailedError(Exception):
         self.code = code
 
 
+class SessionEndedError(Exception):
+    """The session a long-running operation belongs to no longer exists."""
+
+
 @dataclass(frozen=True)
 class SessionContext:
     """A live session as the rest of the harness sees it. The access token is
@@ -186,7 +190,19 @@ class AuthService:
         """The live session for a cookie value, or None (unknown, expired,
         refresh refused). Raises ``IdpUnavailableError`` when a needed refresh
         cannot be attempted and the access token has already run out."""
-        id_hash = hash_session_id(session_id)
+        return await self._live_session(hash_session_id(session_id))
+
+    async def fresh_access_token(self, id_hash: str) -> str:
+        """The current access token of a live session (refreshed when close to
+        expiry) — for calls made on the user's behalf during a long turn, one
+        fetch per call so a refreshed token is always the one sent. Raises
+        ``SessionEndedError`` when the session is gone."""
+        session = await self._live_session(id_hash)
+        if session is None:
+            raise SessionEndedError("the session has ended")
+        return session.access_token
+
+    async def _live_session(self, id_hash: str) -> SessionContext | None:
         record = self._sessions.get(id_hash)
         if record is None:
             return None

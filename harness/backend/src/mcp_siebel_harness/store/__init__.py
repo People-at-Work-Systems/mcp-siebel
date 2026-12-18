@@ -1,6 +1,15 @@
-"""Persistence: the SQLite store and the session repository."""
+"""Persistence: the SQLite store, the session repository and conversations."""
 
+from .conversations import ConversationRecord, ConversationStore, StoredMessage
 from .db import Store
 from .sessions import LoginState, SessionRecord, SessionStore
 
-__all__ = ["LoginState", "SessionRecord", "SessionStore", "Store"]
+__all__ = [
+    "ConversationRecord",
+    "ConversationStore",
+    "LoginState",
+    "SessionRecord",
+    "SessionStore",
+    "StoredMessage",
+    "Store",
+]

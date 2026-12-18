@@ -1,5 +1,5 @@
 """A stand-in for Keycloak: the endpoints the BFF talks to, served through an
-``httpx.MockTransport``, with signing keys generated locally per test run.
+``httpx2.MockTransport``, with signing keys generated locally per test run.
 
 It checks what a real IdP checks that matters to the BFF's contract: client
 authentication on the token endpoint, the PKCE verifier against the challenge
@@ -17,7 +17,7 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
 from joserfc import jwt
 from joserfc.jwk import KeySet, RSAKey
 
@@ -61,25 +61,25 @@ class FakeIdP:
 
     # -- the transport ---------------------------------------------------------
 
-    def transport(self) -> httpx.MockTransport:
-        return httpx.MockTransport(self._handle)
+    def transport(self) -> httpx2.MockTransport:
+        return httpx2.MockTransport(self._handle)
 
-    async def _handle(self, request: httpx.Request) -> httpx.Response:
+    async def _handle(self, request: httpx2.Request) -> httpx2.Response:
         if self.unreachable:
-            raise httpx.ConnectError("idp unreachable", request=request)
+            raise httpx2.ConnectError("idp unreachable", request=request)
         path = request.url.path
         self.calls.append(f"{request.method} {path}")
         base = "/realms/test"
         if path == f"{base}/.well-known/openid-configuration":
-            return httpx.Response(200, json=self._discovery())
+            return httpx2.Response(200, json=self._discovery())
         if path == f"{base}/protocol/openid-connect/certs":
-            return httpx.Response(200, json=KeySet([self.key]).as_dict(private=False))
+            return httpx2.Response(200, json=KeySet([self.key]).as_dict(private=False))
         if path == f"{base}/protocol/openid-connect/token":
             return await self._token(request)
         if path == f"{base}/protocol/openid-connect/logout":
             self.logout_calls.append({k: v[0] for k, v in parse_qs(request.content.decode()).items()})
-            return httpx.Response(204)
-        return httpx.Response(404)
+            return httpx2.Response(204)
+        return httpx2.Response(404)
 
     def _discovery(self) -> dict[str, Any]:
         base = ISSUER + "/protocol/openid-connect"
@@ -110,30 +110,30 @@ class FakeIdP:
 
     # -- token endpoint ---------------------------------------------------------
 
-    async def _token(self, request: httpx.Request) -> httpx.Response:
+    async def _token(self, request: httpx2.Request) -> httpx2.Response:
         auth = request.headers.get("authorization", "")
         expected = "Basic " + base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
         if auth != expected:
-            return httpx.Response(401, json={"error": "invalid_client"})
+            return httpx2.Response(401, json={"error": "invalid_client"})
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         if form.get("grant_type") == "authorization_code":
             entry = self.codes.pop(form.get("code", ""), None)  # single use
             if entry is None:
-                return httpx.Response(400, json={"error": "invalid_grant"})
+                return httpx2.Response(400, json={"error": "invalid_grant"})
             verifier = form.get("code_verifier", "")
             digest = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
             if digest != entry["challenge"]:
-                return httpx.Response(400, json={"error": "invalid_grant", "error_description": "PKCE failed"})
-            return httpx.Response(200, json=self._token_response(entry["user"], entry["nonce"]))
+                return httpx2.Response(400, json={"error": "invalid_grant", "error_description": "PKCE failed"})
+            return httpx2.Response(200, json=self._token_response(entry["user"], entry["nonce"]))
         if form.get("grant_type") == "refresh_token":
             self.refresh_calls += 1
             if self.refresh_delay:
                 await asyncio.sleep(self.refresh_delay)
             sub = self.refresh_tokens.pop(form.get("refresh_token", ""), None)  # rotation: single use
             if self.refuse_refresh or sub is None:
-                return httpx.Response(400, json={"error": "invalid_grant"})
-            return httpx.Response(200, json=self._token_response(self.user, nonce=None))
-        return httpx.Response(400, json={"error": "unsupported_grant_type"})
+                return httpx2.Response(400, json={"error": "invalid_grant"})
+            return httpx2.Response(200, json=self._token_response(self.user, nonce=None))
+        return httpx2.Response(400, json={"error": "unsupported_grant_type"})
 
     def _token_response(self, user: dict[str, Any], nonce: str | None) -> dict[str, Any]:
         now = int(time.time())

@@ -45,6 +45,35 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX sessions_sub ON sessions (sub);
     """,
+    # 2 — conversations and messages (WP4). `sub` is the owner: every query
+    # filters on it, so one user never reaches another's conversation.
+    """
+    CREATE TABLE conversations (
+        id          TEXT PRIMARY KEY,
+        sub         TEXT NOT NULL,
+        title       TEXT NOT NULL,
+        -- The server instructions and the tool list, frozen when the first
+        -- turn starts (JSON): the model sees the same tools for the whole
+        -- conversation. NULL until then.
+        frozen      TEXT,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    );
+    CREATE INDEX conversations_sub ON conversations (sub, updated_at);
+    CREATE TABLE messages (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+        role            TEXT NOT NULL,
+        content         TEXT NOT NULL,
+        tool_calls      TEXT NOT NULL,      -- JSON array (assistant messages)
+        tool_call_id    TEXT NOT NULL,
+        tool_name       TEXT NOT NULL,
+        is_error        INTEGER NOT NULL,
+        meta            TEXT NOT NULL,      -- JSON object: duration_ms, truncated, confirmation outcome, ...
+        created_at      INTEGER NOT NULL
+    );
+    CREATE INDEX messages_conversation ON messages (conversation_id, id);
+    """,
 ]
 
 

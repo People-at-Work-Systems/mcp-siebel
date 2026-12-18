@@ -1,11 +1,14 @@
-"""The harness's JSON API (``/api``). WP3: ``/api/me``; the conversation and
-streaming endpoints follow in WP4, the admin audit view in WP6."""
+"""The harness's JSON API (``/api``): ``/api/me`` and the chat endpoints. The
+admin audit view follows in WP6. Every unsafe request needs the CSRF header
+(``require_csrf`` on the router); every endpoint needs a signed-in session."""
 
 from fastapi import APIRouter, Depends, Request
 
 from ..auth import SessionContext, current_session
+from ..auth.csrf import require_csrf
+from .chat import router as chat_router
 
-router = APIRouter(prefix="/api", tags=["api"])
+router = APIRouter(prefix="/api", tags=["api"], dependencies=[Depends(require_csrf)])
 
 
 @router.get("/me")
@@ -19,3 +22,6 @@ async def me(request: Request, session: SessionContext = Depends(current_session
         "roles": session.roles,
         "default_language": request.app.state.settings.ui.default_language,
     }
+
+
+router.include_router(chat_router)

@@ -20,7 +20,7 @@ import time
 from typing import Any
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 from authlib.common.security import generate_token
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.httpx_client import AsyncOAuth2Client
@@ -69,13 +69,13 @@ class OidcClient:
         config: OidcConfig,
         redirect_uri: str,
         client_secret: str,
-        transport: httpx.AsyncBaseTransport | None = None,
+        transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
         self._cfg = config
         self._redirect_uri = redirect_uri
         self._client_secret = client_secret
         # A custom transport exists for tests (a faked Keycloak); production
-        # leaves it None and httpx uses the system trust store / SSL_CERT_FILE.
+        # leaves it None and httpx2 uses the system trust store / SSL_CERT_FILE.
         self._transport = transport
         self._metadata: dict[str, Any] | None = None
         self._metadata_at = 0.0
@@ -85,8 +85,8 @@ class OidcClient:
 
     # -- discovery and keys -------------------------------------------------
 
-    def _http(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=self._transport, timeout=10.0)
+    def _http(self) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(transport=self._transport, timeout=10.0)
 
     async def metadata(self) -> dict[str, Any]:
         if self._metadata is not None and time.monotonic() - self._metadata_at < _METADATA_TTL:
@@ -97,7 +97,7 @@ class OidcClient:
                 response = await http.get(url)
             response.raise_for_status()
             doc = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             log.warning("OIDC discovery failed (%s): %s", url, type(exc).__name__)
             raise IdpUnavailableError("OIDC discovery failed") from exc
         # The issuer in the document must be exactly the configured one
@@ -124,7 +124,7 @@ class OidcClient:
                 response = await http.get(meta["jwks_uri"])
             response.raise_for_status()
             keyset = KeySet.import_key_set(response.json())
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             log.warning("JWKS fetch failed: %s", type(exc).__name__)
             raise IdpUnavailableError("JWKS fetch failed") from exc
         self._jwks, self._jwks_at = keyset, now
@@ -198,7 +198,7 @@ class OidcClient:
             # The IdP answered: a refused grant. Only the error code is kept
             # (never the description, which may echo request details).
             raise IdpRejectedError(exc.error or "invalid_grant") from exc
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx2.HTTPError, ValueError) as exc:
             log.warning("token endpoint call failed: %s", type(exc).__name__)
             raise IdpUnavailableError("token endpoint unavailable") from exc
         except Exception as exc:  # Authlib wraps non-JSON / 5xx responses in its own error types
@@ -248,7 +248,7 @@ class OidcClient:
                     data={"client_id": self._cfg.client_id, "refresh_token": refresh_token},
                     auth=(self._cfg.client_id, self._client_secret),
                 )
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             log.warning("server-side logout at the IdP failed: %s", type(exc).__name__)
 
     async def end_session_url(self, post_logout_redirect_uri: str) -> str | None:
