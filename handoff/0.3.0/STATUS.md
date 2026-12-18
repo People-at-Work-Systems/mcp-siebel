@@ -12,7 +12,7 @@ part).
 | WP2a | Traefik (mkcert + ACME), certificates, Keycloak + Postgres + setup, example realm, partial-import file + consistency test, `make certs/up/down` | done | `89adcd3`, `311e9ee`, `chore(handoff): WP2a handoff` | 2026-12-17 | `WP2a-handoff.md` |
 | WP2b | mcp-siebel image and config in the stack, Siebel mock moved and extended (introspection, per-user data), external MCP client tool call as `cable`, removal of `dev/edge-sandbox` and reference updates | done | `d7ca133`, `chore(handoff): WP2b handoff` | 2026-12-18 | `WP2b-handoff.md` |
 | WP3 | BFF authentication and session store | done | `2d81bcc`, `chore(handoff): WP3 handoff` | 2026-12-18 | `WP3-handoff.md` |
-| WP4 | MCP client, LLM providers, agent loop, streaming API, conversation storage | open | | | |
+| WP4 | MCP client, LLM providers, agent loop, streaming API, conversation storage | done (real-provider run pending maintainer OK — see handoff) | `f54cfdf`, `c78c741`, `chore(handoff): WP4 handoff` | 2026-12-18 | `WP4-handoff.md` |
 | WP5 | Chat UI: streaming, Markdown tables, tool cards, confirmation dialog, conversation list, EN/DE | open | | | |
 | WP6 | Guardrails: prompt, role policy, topic filter, limits, audit log + admin view | open | | | |
 | WP7 | Customer IdP: `customer-idp` profile, `docs/keycloak-integration.md` completed, `docs/harness/deploy-poc.md` | open | | | |
