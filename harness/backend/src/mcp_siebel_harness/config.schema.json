@@ -167,6 +167,11 @@
           "default": "realm_access.roles",
           "title": "Role Claim",
           "type": "string"
+        },
+        "login_claim": {
+          "default": "siebel_user",
+          "title": "Login Claim",
+          "type": "string"
         }
       },
       "title": "OidcConfig",
@@ -194,6 +199,26 @@
         }
       },
       "title": "RolePolicy",
+      "type": "object"
+    },
+    "SessionConfig": {
+      "additionalProperties": false,
+      "description": "Lifetimes of the harness's own browser session (the cookie), separate\nfrom the IdP's token lifetimes \u2014 the access token is refreshed behind the\nsession; the session ends when it idles out, reaches its absolute limit,\nor the refresh is refused by the IdP.",
+      "properties": {
+        "idle_timeout_minutes": {
+          "default": 60,
+          "minimum": 1,
+          "title": "Idle Timeout Minutes",
+          "type": "integer"
+        },
+        "absolute_timeout_hours": {
+          "default": 12,
+          "minimum": 1,
+          "title": "Absolute Timeout Hours",
+          "type": "integer"
+        }
+      },
+      "title": "SessionConfig",
       "type": "object"
     },
     "StorageConfig": {
@@ -251,6 +276,11 @@
           ],
           "title": "Default Language",
           "type": "string"
+        },
+        "static_dir": {
+          "default": "",
+          "title": "Static Dir",
+          "type": "string"
         }
       },
       "title": "UiConfig",
@@ -281,6 +311,9 @@
     },
     "storage": {
       "$ref": "#/$defs/StorageConfig"
+    },
+    "session": {
+      "$ref": "#/$defs/SessionConfig"
     },
     "ui": {
       "$ref": "#/$defs/UiConfig"

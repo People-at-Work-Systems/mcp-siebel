@@ -21,8 +21,11 @@ _PARTIAL_FILE = _KEYCLOAK / "customer-partial-import.example.json"
 # The example IDs of K1–K9 (PLAN.md section 7.1).
 _K1_K9_CLIENTS = ["mcp-siebel", "siebel-rest", "siebel-introspect", "harness", "mcp-chatgpt", "mcp-desktop"]
 _REALM_ROLES = ["siebel-reader", "siebel-writer", "harness-admin"]
-_USERS = {"cable": ("CABLE", ["siebel-reader"]), "ccheng": ("CCHENG", ["siebel-reader", "siebel-writer"]),
-          "mnash": ("MNASH", ["siebel-reader", "harness-admin"])}
+_USERS = {
+    "cable": ("CABLE", ["siebel-reader"]),
+    "ccheng": ("CCHENG", ["siebel-reader", "siebel-writer"]),
+    "mnash": ("MNASH", ["siebel-reader", "harness-admin"]),
+}
 
 
 def _load(path: Path) -> dict:

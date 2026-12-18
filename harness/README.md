@@ -10,11 +10,13 @@ understood, not a product.
 The harness replaces the pattern of the `authenticate` tool removed in
 mcp-siebel 0.2.3: signing in is the host's job, never a tool call.
 
-Status: **under construction (release 0.3.0)**. Work package 1 of the release
-plan is done — the backend skeleton (configuration, app factory, health
-endpoint) and the frontend skeleton (static export, English/German UI
-strings). The container stack, sign-in, chat and evaluation tooling follow in
-later work packages.
+Status: **under construction (release 0.3.0)**. Done so far: the backend and
+frontend skeletons (WP1), the container stack with Traefik, Keycloak, mcp-siebel
+and the Siebel mock (WP2), and the sign-in (WP3): OIDC authorization code +
+PKCE through Keycloak, server-side sessions with encrypted tokens, refresh and
+logout, served together with the UI at `https://chat.localhost`. The chat
+(LLM, MCP client, guardrails) and the evaluation tooling follow in later work
+packages.
 
 ## Layout
 
@@ -38,12 +40,18 @@ later work packages.
 brew install mkcert                       # once; on Linux see the mkcert README
 mkcert -install                           # once, in a real terminal (trusts *.localhost in browsers)
 cp harness/deploy/.env.example harness/deploy/.env   # fill in every change-me
+#   (HARNESS_ENCRYPTION_KEY must be a Fernet key — the .env.example shows the one-liner)
 make certs && make up
 curl --cacert harness/deploy/certs/rootCA.pem https://auth.localhost/realms/siebel-example
 KC_SAMPLE_PASSWORD=... uv run python harness/eval/external_mcp_client.py --user cable
 #   → the full external-client flow: discovery, PKCE sign-in, token, tool calls
+# the sign-in as a browser does it (login, session cookie, /api/me, logout):
+KC_SAMPLE_PASSWORD=... uv run python harness/eval/bff_login_check.py --user cable
 make down
 ```
+
+Open `https://chat.localhost` in a browser: it sends you to Keycloak, and back
+signed in (users `cable`, `ccheng`, `mnash`; password `KC_SAMPLE_PASSWORD`).
 
 ```bash
 make test                 # harness backend + frontend checks

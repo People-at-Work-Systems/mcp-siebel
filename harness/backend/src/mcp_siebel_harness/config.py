@@ -122,6 +122,9 @@ class OidcConfig(BaseModel):
     # Where the harness roles (siebel-reader, siebel-writer, harness-admin)
     # live in the access token. A dot path into the claims.
     role_claim: str = "realm_access.roles"
+    # The access-token claim carrying the Siebel login (shown in /api/me; the
+    # authoritative login is what mcp-siebel resolves from the same claim).
+    login_claim: str = "siebel_user"
 
 
 class McpConfig(BaseModel):
@@ -221,10 +224,25 @@ class StorageConfig(BaseModel):
     encryption_key_env: str = "HARNESS_ENCRYPTION_KEY"
 
 
+class SessionConfig(BaseModel):
+    """Lifetimes of the harness's own browser session (the cookie), separate
+    from the IdP's token lifetimes — the access token is refreshed behind the
+    session; the session ends when it idles out, reaches its absolute limit,
+    or the refresh is refused by the IdP."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    idle_timeout_minutes: int = Field(default=60, ge=1)
+    absolute_timeout_hours: int = Field(default=12, ge=1)
+
+
 class UiConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     default_language: Literal["en", "de"] = "en"
+    # Directory of the built UI (the Next.js static export) served at "/".
+    # Empty = no UI mount (API only).
+    static_dir: str = ""
 
 
 class HarnessSettings(BaseSettings):
@@ -250,6 +268,7 @@ class HarnessSettings(BaseSettings):
     guardrails: GuardrailsConfig = Field(default_factory=GuardrailsConfig)
     audit: AuditConfig = Field(default_factory=AuditConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
+    session: SessionConfig = Field(default_factory=SessionConfig)
     ui: UiConfig = Field(default_factory=UiConfig)
 
     @classmethod
@@ -263,6 +282,27 @@ class HarnessSettings(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         # Env (and .env) override the JSON file; the file overrides defaults.
         return (init_settings, env_settings, dotenv_settings, _JsonConfigFileSource(settings_cls), file_secret_settings)
+
+
+def validate_for_serving(settings: HarnessSettings) -> None:
+    """Startup checks for a running harness (not for the app factory, which
+    tests build with partial settings): the sign-in cannot work without these,
+    so a missing value aborts startup instead of failing at the first login."""
+    missing = [
+        name
+        for name, value in (
+            ("public_base_url", settings.public_base_url),
+            ("oidc.issuer", settings.oidc.issuer),
+            ("oidc.client_id", settings.oidc.client_id),
+        )
+        if not value
+    ]
+    if missing:
+        raise HarnessConfigError(f"missing required setting(s): {', '.join(missing)}")
+    if not settings.public_base_url.startswith("https://"):
+        # The session cookie is Secure and __Host--prefixed; browsers only
+        # keep it over HTTPS.
+        raise HarnessConfigError("public_base_url must be an https:// URL (the session cookie is Secure)")
 
 
 def load_settings() -> HarnessSettings:

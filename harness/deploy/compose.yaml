@@ -1,7 +1,7 @@
 # Harness container stack (release 0.3.0 — PLAN.md sections 6.1 and 9).
 #
-# Services here in WP2a: traefik, keycloak + its Postgres, keycloak-setup.
-# WP2b adds: mcp-siebel, siebel-mock, harness, llm-mock.
+# Services: traefik, keycloak + its Postgres, keycloak-setup (WP2a); mcp-siebel,
+# siebel-mock (WP2b); harness (WP3). llm-mock follows with WP4.
 #
 # Profiles:
 #   example-idp  the example Keycloak and its Postgres (active for the local
@@ -146,6 +146,35 @@ services:
       keycloak:
         condition: service_healthy
 
+  harness:
+    # The BFF + the static chat UI on chat.localhost (WP3: sign-in, sessions).
+    # Tokens stay in the encrypted SQLite volume; the browser only holds an
+    # HttpOnly session cookie. It reaches Keycloak through Traefik's alias
+    # (https://auth.localhost) with the mkcert root CA mounted.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.harness
+    restart: unless-stopped
+    environment:
+      HARNESS_CONFIG: /config/harness.config.json
+      HARNESS_OAUTH_CLIENT_SECRET: ${HARNESS_CLIENT_SECRET:?HARNESS_CLIENT_SECRET must be set in .env}
+      HARNESS_ENCRYPTION_KEY: ${HARNESS_ENCRYPTION_KEY:?HARNESS_ENCRYPTION_KEY must be set in .env (a Fernet key, see .env.example)}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      - ./harness.config.example.json:/config/harness.config.json:ro
+      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+      - harness-data:/data
+    networks: ["stack"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8300/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   keycloak-setup:
     # One-shot: after the realm import, set the client secrets and the sample
     # user passwords from .env (they are deliberately not in realm-example.json).
@@ -170,5 +199,6 @@ services:
         condition: service_healthy
 
 volumes:
+  harness-data:
   keycloak-db:
   traefik-letsencrypt:

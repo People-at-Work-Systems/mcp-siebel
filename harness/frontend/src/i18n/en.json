@@ -10,5 +10,9 @@
   "error.title": "Something went wrong",
   "error.retry": "Try again",
   "signedOut.title": "You are signed out",
-  "signedOut.signIn": "Sign in"
+  "signedOut.signIn": "Sign in",
+  "session.checking": "Checking your session…",
+  "session.signedInAs": "Signed in as",
+  "session.signOut": "Sign out",
+  "session.unavailable": "The sign-in service is not reachable right now. Please try again in a moment."
 }

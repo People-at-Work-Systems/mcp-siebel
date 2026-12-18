@@ -1,9 +1,9 @@
 # Dynamic configuration: routers and services.
 #
-# WP2a: keycloak on auth.localhost. WP2b adds the harness UI on
-# chat.localhost and mcp-siebel on mcp.localhost (only /mcp and
-# /.well-known/oauth-protected-resource* are routed there — /health, /metrics
-# and the REST routes are never published). The Siebel mock stays on the
+# keycloak on auth.localhost; the harness (BFF + UI) on chat.localhost;
+# mcp-siebel on mcp.localhost — only /mcp and
+# /.well-known/oauth-protected-resource* are routed there; /health, /metrics
+# and the REST routes are never published. The Siebel mock stays on the
 # internal network only.
 
 http:
@@ -17,6 +17,18 @@ http:
       middlewares:
         - strip-identity-headers
 
+    # The harness: everything on chat.<domain> (UI, /auth, /api). No
+    # buffering middleware here — the chat streams (SSE) from WP4 on.
+    chat:
+      rule: "Host(`chat.localhost`)"
+      entryPoints:
+        - websecure
+      service: harness
+      tls: true
+      middlewares:
+        - strip-identity-headers
+        - security-headers
+
     # mcp-siebel: ONLY the MCP transport and its RFC 9728 metadata are
     # published. /health, /metrics and the REST routes are never routed.
     mcp:
@@ -27,7 +39,6 @@ http:
       tls: true
       middlewares:
         - strip-identity-headers
-        - no-buffer
     mcp-metadata:
       rule: "Host(`mcp.localhost`) && PathPrefix(`/.well-known/oauth-protected-resource`)"
       entryPoints:
@@ -49,6 +60,10 @@ http:
         - strip-identity-headers
 
   services:
+    harness:
+      loadBalancer:
+        servers:
+          - url: "http://harness:8300"
     keycloak:
       loadBalancer:
         servers:

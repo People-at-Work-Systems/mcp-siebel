@@ -10,5 +10,9 @@
   "error.title": "Etwas ist schiefgelaufen",
   "error.retry": "Erneut versuchen",
   "signedOut.title": "Sie sind abgemeldet",
-  "signedOut.signIn": "Anmelden"
+  "signedOut.signIn": "Anmelden",
+  "session.checking": "Sitzung wird geprüft…",
+  "session.signedInAs": "Angemeldet als",
+  "session.signOut": "Abmelden",
+  "session.unavailable": "Der Anmeldedienst ist gerade nicht erreichbar. Bitte versuchen Sie es gleich noch einmal."
 }

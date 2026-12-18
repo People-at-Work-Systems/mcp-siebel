@@ -31,11 +31,8 @@ http:
           X-Powered-By: ""
           Server: ""
 
-    # Traefik does not buffer responses by default — streaming (SSE from the
-    # harness, MCP streams) passes through unmodified. This middleware exists
-    # to make that explicit and to be the one place to flip if it ever must
-    # change; it must stay off for the chat and mcp routers.
-    no-buffer:
-      buffering:
-        maxRequestBodyBytes: 0
-        maxResponseBodyBytes: 0
+    # Deliberately no `buffering` middleware: Traefik does not buffer responses by
+    # default, so streaming (the harness's SSE, MCP streams) passes through
+    # unmodified. Traefik's `buffering` middleware does the opposite — it reads
+    # whole bodies before forwarding — so it must never be attached to the chat
+    # or mcp routers.

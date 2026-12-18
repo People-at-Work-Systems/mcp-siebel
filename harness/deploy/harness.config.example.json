@@ -6,7 +6,8 @@
     "client_id": "harness",
     "client_secret_env": "HARNESS_OAUTH_CLIENT_SECRET",
     "scopes": ["openid", "profile", "mcp:siebel"],
-    "role_claim": "realm_access.roles"
+    "role_claim": "realm_access.roles",
+    "login_claim": "siebel_user"
   },
   "mcp": {
     "url": "https://mcp.localhost/mcp",
@@ -46,7 +47,12 @@
     "sqlite_path": "/data/harness.db",
     "encryption_key_env": "HARNESS_ENCRYPTION_KEY"
   },
+  "session": {
+    "idle_timeout_minutes": 60,
+    "absolute_timeout_hours": 12
+  },
   "ui": {
-    "default_language": "en"
+    "default_language": "en",
+    "static_dir": "/app/ui"
   }
 }
