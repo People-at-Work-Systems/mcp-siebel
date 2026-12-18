@@ -114,3 +114,48 @@ test("conversations: select, rename, delete", async ({ page }) => {
   await expect(page.getByTestId("conversation-item")).toHaveCount(1);
   await expect(page.getByTestId("user-message")).toHaveCount(0);
 });
+
+test("guardrail notices are shown in the viewer's language", async ({ page }) => {
+  await ask(page, "offtopic please");
+  await expect(page.getByTestId("note")).toContainText("only helps with Siebel CRM work");
+  await expect(page.getByTestId("note")).not.toContainText("English fallback");
+
+  await page.getByRole("button", { name: "de", exact: true }).click();
+  await expect(page.getByTestId("note")).toContainText("nur bei Siebel-CRM-Aufgaben");
+
+  await ask(page, "ratelimit please");
+  await expect(page.getByTestId("note").last()).toContainText("zu schnell");
+});
+
+test("the audit view: link for admins, rows, filters, language", async ({ page }) => {
+  await page.getByTestId("admin-link").click();
+  await expect(page).toHaveURL(/\/admin\/$/);
+  await expect(page.getByTestId("audit-row")).toHaveCount(3);
+  await expect(page.getByTestId("audit-total")).toContainText("3");
+  await expect(page.getByTestId("audit-row").first()).toContainText("topic_blocked");
+
+  await page.getByLabel("Type").selectOption("tool");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByTestId("audit-row")).toHaveCount(2);
+  await page.getByLabel("User (Siebel login)").fill("cable");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByTestId("audit-row")).toHaveCount(1);
+  await expect(page.getByTestId("audit-row")).toContainText("count_records");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByTestId("audit-row")).toHaveCount(3);
+
+  await page.getByRole("button", { name: "de", exact: true }).click();
+  await expect(page.getByRole("columnheader", { name: "Ergebnis" })).toBeVisible();
+  await page.getByTestId("back-to-chat").click();
+  await expect(page.getByTestId("composer")).toBeVisible();
+});
+
+test("no audit link and no audit data for someone who is not an administrator", async ({ page }) => {
+  bff.setAdmin(false);
+  await page.reload();
+  await expect(page.getByTestId("whoami")).toBeVisible();
+  await expect(page.getByTestId("admin-link")).toHaveCount(0);
+  await page.goto(bff.url + "/admin/");
+  await expect(page.getByTestId("forbidden")).toBeVisible();
+  await expect(page.getByTestId("audit-row")).toHaveCount(0);
+});

@@ -2,7 +2,7 @@
 // Same origin, cookie session: the browser never holds a token. Every unsafe
 // request carries the CSRF header the backend requires.
 
-export type Me = { username: string; siebel_login: string; roles: string[] };
+export type Me = { username: string; siebel_login: string; roles: string[]; admin: boolean };
 
 export type ConversationSummary = {
   id: string;
@@ -153,4 +153,43 @@ export async function* sendMessage(
     buffer = parsed.rest;
     for (const event of parsed.events) yield event;
   }
+}
+
+// -- admin audit view -----------------------------------------------------------
+
+export type AuditItem = {
+  id: number;
+  time: string;
+  kind: "tool" | "guardrail";
+  user: string;
+  sub: string;
+  conversation_id: string;
+  name: string;
+  outcome: string;
+  summary: string;
+  duration_ms: number | null;
+};
+
+export type AuditPage = { items: AuditItem[]; total: number; limit: number; offset: number };
+
+export type AuditFilter = { kind: string; user: string; tool: string; outcome: string };
+
+// 403 means "signed in, but not an administrator" — the page shows that, so it
+// is thrown as an ApiError for the caller to look at (401 redirects, as always).
+export async function listAudit(filter: AuditFilter, limit: number, offset: number): Promise<AuditPage> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  for (const [key, value] of Object.entries(filter)) if (value !== "") params.set(key, value);
+  return (await request(`/api/admin/audit?${params.toString()}`)).json();
+}
+
+// Sign-out: the BFF ends the session and says where the browser goes next
+// (the IdP's logout page, which returns to the chat).
+export async function signOut(): Promise<void> {
+  const response = await fetch("/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: CSRF,
+  });
+  const body = (await response.json()) as { redirect_to: string };
+  window.location.assign(body.redirect_to);
 }

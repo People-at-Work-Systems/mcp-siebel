@@ -5,7 +5,11 @@
 
 COMPOSE := docker compose -f harness/deploy/compose.yaml
 
-.PHONY: certs up down test e2e eval
+# The spec the browser tests run against: the bundled one with create_record
+# enabled (the bundled spec disables every write tool).
+E2E_SPEC := /specs/tool_specs.e2e.json
+
+.PHONY: certs up down test e2e e2e-stack eval
 
 certs:
 	bash harness/deploy/certs/scripts/certs.sh
@@ -26,7 +30,15 @@ test:
 	cd harness/frontend && npm run build
 	cd harness/frontend && npm run test:ui
 
-e2e:
+# Rebuild what the E2E run needs (harness image, the mock with its write
+# endpoint, mcp-siebel with the write-enabled spec) and start it.
+e2e-stack:
+	uv run python harness/deploy/mcp-siebel/make_e2e_spec.py
+	MCP_TOOLS_SPEC=$(E2E_SPEC) $(COMPOSE) --profile example-idp up -d --build harness siebel-mock mcp-siebel
+
+# `make up` afterwards returns mcp-siebel to the bundled (read-only) spec:
+# compose sees the changed environment and recreates it.
+e2e: e2e-stack
 	cd harness/frontend && npm run test:stack
 
 eval:

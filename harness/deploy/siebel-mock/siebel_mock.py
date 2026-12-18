@@ -250,6 +250,24 @@ async def query(bo: str, bc: str, request: Request, response: Response) -> Any:
     return body
 
 
+@app.put("/siebel/v1.0/data/{bo}/{bc}/{row_id}")
+async def upsert_record(bo: str, bc: str, row_id: str, request: Request) -> Any:
+    """Create (mcp-siebel PUTs a new record to a dummy id) for Account only.
+
+    The write is acknowledged and logged, not stored: the per-user data other
+    checks count (CABLE 12, CCHENG 3, MNASH 7) must stay deterministic across
+    runs."""
+    login = await _acting_user(request)
+    if (bo, bc) != ("Account", "Account"):
+        raise HTTPException(status_code=404, detail=f"unknown {bo}/{bc}")
+    body = await request.json()
+    if not isinstance(body, dict) or not body.get("Name"):
+        raise HTTPException(status_code=400, detail="Name is required")
+    new_id = f"1-{login}-NEW"
+    log.info("write: login=%s created %s/%s Id=%s fields=%s", login, bo, bc, new_id, sorted(body))
+    return {"Id": new_id, **body}
+
+
 @app.get("/siebel/v1.0/data/{bo}/{bc}/{row_id}")
 async def read_record(bo: str, bc: str, row_id: str, request: Request) -> Any:
     login = await _acting_user(request)

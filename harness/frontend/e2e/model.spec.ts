@@ -50,9 +50,10 @@ test("a confirmation moves a tool to awaiting, and settle() ends an unfinished t
 
 test("an error event becomes a note, and stored notes are flagged", () => {
   const items = applyEvent([], { type: "error", data: { code: "llm_unavailable", message: "down" } });
-  expect(items).toEqual([{ kind: "assistant", text: "⚠ down", note: true }]);
+  expect(items).toEqual([{ kind: "assistant", text: "⚠ down", note: true, code: "llm_unavailable" }]);
   const stored: StoredMessage[] = [
     { role: "assistant", content: "⚠ down", tool_calls: [], tool_call_id: null, tool_name: null, is_error: false, meta: { note: true }, created_at: "" },
   ];
-  expect(fromStored(stored)).toEqual(items);
+  // A stored note has the text and the flag, but no code.
+  expect(fromStored(stored)).toEqual([{ kind: "assistant", text: "⚠ down", note: true }]);
 });

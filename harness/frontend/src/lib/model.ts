@@ -24,7 +24,10 @@ export type ToolItem = {
 
 export type Item =
   | { kind: "user"; text: string }
-  | { kind: "assistant"; text: string; note: boolean }
+  // `code` is set for notices that come from an error event (a guardrail
+  // stopped the request, the model was unreachable, …): the page shows a
+  // localized text for the codes it knows. Stored notes have no code.
+  | { kind: "assistant"; text: string; note: boolean; code?: string }
   | ToolItem;
 
 export function fromStored(messages: StoredMessage[]): Item[] {
@@ -113,7 +116,7 @@ export function applyEvent(items: Item[], event: StreamEvent): Item[] {
         refused: event.data.refused === true,
       }));
     case "error":
-      return [...items, { kind: "assistant", text: `⚠ ${event.data.message}`, note: true }];
+      return [...items, { kind: "assistant", text: `⚠ ${event.data.message}`, note: true, code: event.data.code }];
     default:
       return items;
   }

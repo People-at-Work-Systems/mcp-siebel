@@ -114,3 +114,88 @@ test("language switch, rename, delete, sign-out", async ({ page }) => {
   const response = await page.goto("https://chat.localhost/api/me");
   expect(response?.status()).toBe(401);
 });
+
+// -- guardrails (WP6) ---------------------------------------------------------
+// These need the write-enabled tool spec: `make e2e` starts the stack with it
+// (the bundled spec disables every write tool). They run in order: the audit
+// test reads what the earlier ones left in the log.
+
+test.describe.serial("guardrails", () => {
+  test("cable (reader) is never offered the write tool: no confirmation, no tool call", async ({ page }) => {
+    await signIn(page, "cable");
+    await ask(page, "Please create an account");
+    // llm-mock only calls a tool the model was offered; for a reader it says it cannot.
+    await expect(page.getByTestId("assistant-message").last()).toContainText("not able to use");
+    await expect(page.getByTestId("tool-card")).toHaveCount(0);
+    await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
+  });
+
+  test("ccheng (writer) is asked before the write tool runs; declining and allowing both work", async ({ page }) => {
+    await signIn(page, "ccheng");
+
+    await ask(page, "Please create an account");
+    const dialog = page.getByTestId("confirm-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("create_record");
+    await expect(page.getByTestId("tool-card")).toHaveAttribute("data-status", "awaiting");
+    await dialog.getByRole("button", { name: "Decline" }).click();
+    await expect(page.getByTestId("tool-card")).toContainText("declined by you");
+
+    await ask(page, "Please create an account again");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Allow" }).click();
+    await expect(page.getByTestId("tool-card").last()).toHaveAttribute("data-status", "done");
+    await expect(page.getByTestId("tool-card").last()).toContainText("approved by you");
+    await expect(page.getByTestId("assistant-message").last()).toContainText("Created record");
+  });
+
+  test("an off-topic message is blocked before the model, in English and in German", async ({ page }) => {
+    await signIn(page, "cable");
+    await ask(page, "What is the weather in Berlin tomorrow?");
+    await expect(page.getByTestId("note")).toContainText("only helps with Siebel CRM work");
+    await expect(page.getByTestId("tool-card")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "de", exact: true }).click();
+    await ask(page, "Wie wird das Wetter morgen?");
+    await expect(page.getByTestId("note").last()).toContainText("nur bei Siebel-CRM-Aufgaben");
+    await page.getByRole("button", { name: "en", exact: true }).click();
+  });
+
+  test("mnash (admin) opens the audit view and sees the calls; cable cannot", async ({ page, browser }) => {
+    await signIn(page, "mnash");
+    await ask(page, "How many accounts do I have?");
+    await expect(page.getByTestId("tool-card")).toHaveAttribute("data-status", "done");
+
+    await page.getByTestId("admin-link").click();
+    await expect(page.getByTestId("audit-table")).toBeVisible();
+
+    // The writer's confirmed and declined calls, and the blocked messages, are in the log.
+    await page.getByLabel("User (Siebel login)").fill("ccheng");
+    await page.getByLabel("Tool or guardrail").fill("create_record");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    const outcomes = page.getByTestId("audit-row").locator("td:nth-child(5)");
+    await expect(outcomes).toContainText(["ok", "declined"]);
+
+    await page.getByRole("button", { name: "Reset" }).click();
+    await page.getByLabel("Tool or guardrail").fill("topic_blocked");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    // Newest first: the German message is on top, the English one below it.
+    await expect(page.getByTestId("audit-row").first()).toContainText("CABLE");
+    await expect(page.getByTestId("audit-row").filter({ hasText: "weather" }).first()).toContainText("blocked");
+    await expect(page.getByTestId("audit-row").filter({ hasText: "Wetter" }).first()).toContainText("blocked");
+
+    await page.getByRole("button", { name: "Reset" }).click();
+    await page.getByLabel("User (Siebel login)").fill("mnash");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page.getByTestId("audit-row").first()).toContainText("count_records");
+
+    // A reader: no link, and the page itself says it is for administrators.
+    const other = await browser.newContext();
+    const cable = await other.newPage();
+    await signIn(cable, "cable");
+    await expect(cable.getByTestId("admin-link")).toHaveCount(0);
+    await cable.goto("/admin/");
+    await expect(cable.getByTestId("forbidden")).toBeVisible();
+    await other.close();
+  });
+});

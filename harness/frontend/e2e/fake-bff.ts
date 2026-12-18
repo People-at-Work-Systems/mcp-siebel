@@ -21,6 +21,12 @@ const TYPES: Record<string, string> = {
 };
 
 type Stored = Record<string, unknown>;
+
+const AUDIT = [
+  { id: 3, time: "2026-12-18T10:03:00+01:00", kind: "guardrail", user: "CABLE", sub: "s1", conversation_id: "c1", name: "topic_blocked", outcome: "blocked", summary: "what is the weather", duration_ms: null },
+  { id: 2, time: "2026-12-18T10:02:00+01:00", kind: "tool", user: "CCHENG", sub: "s2", conversation_id: "c2", name: "create_record", outcome: "declined", summary: '{"business_component":"Account"}', duration_ms: null },
+  { id: 1, time: "2026-12-18T10:01:00+01:00", kind: "tool", user: "CABLE", sub: "s1", conversation_id: "c1", name: "count_records", outcome: "ok", summary: '{"business_object":"Account"}', duration_ms: 17 },
+];
 type Conversation = { id: string; title: string; created_at: string; updated_at: string; messages: Stored[] };
 
 export type FakeBff = {
@@ -28,11 +34,14 @@ export type FakeBff = {
   close: () => Promise<void>;
   // Confirmation answers received so far (call id → approve).
   answers: Map<string, boolean>;
+  // Whether the signed-in person is an administrator (audit view open).
+  setAdmin: (admin: boolean) => void;
   reset: () => void;
 };
 
 export async function startFakeBff(): Promise<FakeBff> {
   let conversations: Conversation[] = [];
+  let admin = true;
   const answers = new Map<string, boolean>();
   const waiting = new Map<string, (approve: boolean) => void>();
   let next = 1;
@@ -88,6 +97,17 @@ export async function startFakeBff(): Promise<FakeBff> {
       conversation.messages.push({ role: "assistant", content: "⚠ The language model is not reachable right now.", tool_calls: [], tool_call_id: null, tool_name: null, is_error: false, meta: { note: true }, created_at: "" });
       res.end();
       return;
+    } else if (/offtopic/i.test(content)) {
+      // A guardrail stops the request before the model: an error event with a code, nothing stored.
+      conversation.messages.pop();
+      send("error", { code: "topic_blocked", message: "English fallback text of the backend." });
+      res.end();
+      return;
+    } else if (/ratelimit/i.test(content)) {
+      conversation.messages.pop();
+      send("error", { code: "rate_limited", message: "English fallback text of the backend." });
+      res.end();
+      return;
     } else if (/slowly/i.test(content)) {
       await reply("one two three four five six seven eight nine ten");
     } else {
@@ -101,7 +121,18 @@ export async function startFakeBff(): Promise<FakeBff> {
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname;
     try {
-      if (path === "/api/me") return json(res, 200, { username: "tester", siebel_login: "TESTER", roles: ["siebel-writer"] });
+      if (path === "/api/me") {
+        return json(res, 200, { username: "tester", siebel_login: "TESTER", roles: ["siebel-writer"], admin });
+      }
+      if (path === "/api/admin/audit") {
+        if (!admin) return json(res, 403, { detail: "admin_role_required" });
+        const kind = url.searchParams.get("kind") ?? "";
+        const user = url.searchParams.get("user") ?? "";
+        const all = AUDIT.filter((r) => (kind === "" || r.kind === kind) && (user === "" || r.user.toLowerCase() === user.toLowerCase()));
+        const limit = Number(url.searchParams.get("limit") ?? 50);
+        const offset = Number(url.searchParams.get("offset") ?? 0);
+        return json(res, 200, { items: all.slice(offset, offset + limit), total: all.length, limit, offset });
+      }
       if (path === "/auth/logout") return json(res, 200, { redirect_to: "/" });
       if (path === "/api/conversations" && req.method === "GET") {
         return json(res, 200, conversations.map(summary));
@@ -145,7 +176,7 @@ export async function startFakeBff(): Promise<FakeBff> {
         }
       }
       // Static files of the export.
-      const file = normalize(join(OUT, path === "/" ? "index.html" : path));
+      const file = normalize(join(OUT, path.endsWith("/") ? join(path, "index.html") : path));
       if (file.startsWith(OUT) && existsSync(file)) {
         res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
         return res.end(readFileSync(file));
@@ -153,7 +184,7 @@ export async function startFakeBff(): Promise<FakeBff> {
       res.writeHead(404);
       res.end();
     } catch {
-      res.writeHead(500);
+      if (!res.headersSent) res.writeHead(500);
       res.end();
     }
   });
@@ -163,7 +194,11 @@ export async function startFakeBff(): Promise<FakeBff> {
   return {
     url: `http://127.0.0.1:${port}`,
     answers,
+    setAdmin: (value: boolean) => {
+      admin = value;
+    },
     reset: () => {
+      admin = true;
       conversations = [];
       answers.clear();
       waiting.clear();

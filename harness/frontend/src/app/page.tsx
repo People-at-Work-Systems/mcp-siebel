@@ -8,12 +8,14 @@
 // Talking to the backend: src/lib/api.ts. Turning stored messages and live
 // stream events into what is drawn: src/lib/model.ts.
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import Header from "@/components/Header";
 import Markdown from "@/components/Markdown";
 import Sidebar from "@/components/Sidebar";
 import ToolCard from "@/components/ToolCard";
-import { LANGUAGES, Lang, MessageKey, initialLang, isLang, t } from "@/i18n";
+import { MessageKey, t } from "@/i18n";
 import {
   ApiError,
   ConversationSummary,
@@ -26,15 +28,24 @@ import {
   listConversations,
   renameConversation,
   sendMessage,
+  signOut,
 } from "@/lib/api";
 import { Item, applyEvent, fromStored, pendingConfirmation, settle } from "@/lib/model";
+import { useLanguage } from "@/lib/useLanguage";
 
-const STORAGE_KEY = "harness.language";
+// Error codes the page shows in the viewer's own language (guardrail
+// decisions). Other codes show the backend's English message.
+const NOTICE_KEYS: Record<string, MessageKey> = {
+  topic_blocked: "guard.topicBlocked",
+  topic_unavailable: "guard.topicUnavailable",
+  rate_limited: "guard.rateLimited",
+  no_role: "guard.noRole",
+};
 
 type Session = { state: "checking" } | { state: "unavailable" } | { state: "signedIn"; me: Me };
 
 export default function Page() {
-  const [lang, setLang] = useState<Lang>("en");
+  const [lang, setLang] = useLanguage();
   const [session, setSession] = useState<Session>({ state: "checking" });
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -46,22 +57,6 @@ export default function Page() {
   const abort = useRef<AbortController | null>(null);
   const loadToken = useRef(0);
   const endOfLog = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // The language preference lives in localStorage (per viewer). It is read
-    // *after* the first render, not in a useState initializer, so the client's
-    // first render matches the statically exported HTML — reading it during
-    // hydration would flash and risk a mismatch. This is the one legitimate
-    // sync-setState-in-effect case, hence the targeted rule disable.
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (stored !== null && isLang(stored)) setLang(stored);
-    else setLang(initialLang());
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
 
   const refreshList = useCallback(async () => {
     setConversations(await listConversations());
@@ -83,20 +78,6 @@ export default function Page() {
   useEffect(() => {
     endOfLog.current?.scrollIntoView?.({ block: "end" });
   }, [items]);
-
-  function signOut() {
-    // POST with the CSRF header; the BFF ends the session and says where the
-    // browser goes next (the IdP's logout page, which returns here).
-    fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Protection": "1" } })
-      .then((response) => response.json())
-      .then((body: { redirect_to: string }) => window.location.assign(body.redirect_to))
-      .catch(() => setSession({ state: "unavailable" }));
-  }
-
-  function choose(value: Lang) {
-    setLang(value);
-    window.localStorage.setItem(STORAGE_KEY, value);
-  }
 
   function startNew() {
     loadToken.current += 1;
@@ -181,43 +162,19 @@ export default function Page() {
 
   return (
     <div className="mx-auto flex h-screen w-full max-w-7xl flex-col px-4 py-4">
-      <header className="flex flex-wrap items-start justify-between gap-4 pb-4">
-        <div>
-          <h1 className="text-xl font-semibold">{t(lang, "app.title")}</h1>
-          <p className="text-sm opacity-70">{t(lang, "app.subtitle")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          {session.state === "signedIn" && (
-            <div className="flex items-center gap-3 text-sm">
-              <span data-testid="whoami">
-                {t(lang, "session.signedInAs")} <strong>{session.me.username}</strong>
-                {session.me.siebel_login ? ` (${session.me.siebel_login})` : ""}
-              </span>
-              <button
-                type="button"
-                onClick={signOut}
-                data-testid="sign-out"
-                className="rounded-md border border-current/20 px-3 py-1 focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                {t(lang, "session.signOut")}
-              </button>
-            </div>
-          )}
-          <nav aria-label={t(lang, "common.language")} className="flex gap-2">
-            {LANGUAGES.map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => choose(value)}
-                aria-pressed={lang === value}
-                className="rounded-md border border-current/20 px-3 py-1 text-sm uppercase aria-pressed:bg-current/10 focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                {value}
-              </button>
-            ))}
-          </nav>
-        </div>
-      </header>
+      <Header
+        lang={lang}
+        onLang={setLang}
+        me={session.state === "signedIn" ? session.me : null}
+        onSignOut={() => void signOut().catch(() => setSession({ state: "unavailable" }))}
+        nav={
+          session.state === "signedIn" && session.me.admin ? (
+            <Link href="/admin/" className="rounded-md border border-current/20 px-3 py-1 text-sm" data-testid="admin-link">
+              {t(lang, "nav.admin")}
+            </Link>
+          ) : undefined
+        }
+      />
 
       {session.state === "checking" && <p className="text-sm opacity-70">{t(lang, "session.checking")}</p>}
       {session.state === "unavailable" && (
@@ -274,7 +231,7 @@ export default function Page() {
                       className="rounded-md border border-amber-600/40 px-3 py-2 text-sm"
                     >
                       <span className="sr-only">{t(lang, "chat.noteLabel")}: </span>
-                      {item.text}
+                      {item.code !== undefined && item.code in NOTICE_KEYS ? t(lang, NOTICE_KEYS[item.code]) : item.text}
                     </p>
                   );
                 }

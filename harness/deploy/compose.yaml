@@ -119,10 +119,15 @@ services:
     restart: unless-stopped
     environment:
       SIEBEL_CONFIG: /config/config.json
+      # Empty = the bundled tool spec (write tools disabled). `make e2e` sets
+      # it to the generated spec that enables one write tool (create_record)
+      # so the confirmation flow can be exercised; see mcp-siebel/make_e2e_spec.py.
+      SIEBEL_TOOLS_SPEC_PATH: ${MCP_TOOLS_SPEC:-}
       SIEBEL_OAUTH_CLIENT_SECRET: ${MCP_SIEBEL_CLIENT_SECRET:?MCP_SIEBEL_CLIENT_SECRET must be set in .env}
       SSL_CERT_FILE: /certs/rootCA.pem
     volumes:
       - ./mcp-siebel/config.json:/config/config.json:ro
+      - ./mcp-siebel/specs:/specs:ro
       - ./certs/rootCA.pem:/certs/rootCA.pem:ro
     networks: ["stack"]
     depends_on:
