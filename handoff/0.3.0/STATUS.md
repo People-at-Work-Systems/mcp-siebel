@@ -16,5 +16,5 @@ part).
 | WP5 | Chat UI: streaming, Markdown tables, tool cards, confirmation dialog, conversation list, EN/DE | done | `44c86d9`, `chore(handoff): WP5 handoff` | 2026-12-18 | `WP5-handoff.md` |
 | WP6 | Guardrails: prompt, role policy, topic filter, limits, audit log + admin view | done | `82e50d6`, `23c1638`, `chore(handoff): WP6 handoff` | 2026-12-18 | `WP6-handoff.md` |
 | WP7 | Customer IdP: `customer-idp` profile, `docs/keycloak-integration.md` completed, `docs/harness/deploy-poc.md` | done | `cb885c9`, `01e7de1`, `chore(handoff): WP7 handoff` | 2026-12-18 | `WP7-handoff.md` |
-| WP8 | Evaluation tooling ported; E2E workflow and runner doc | open | | | |
+| WP8 | Evaluation tooling ported; E2E workflow and runner doc | done (full-suite runs with a real model/Siebel pending — see handoff) | `7af7ace`, `b359843`, `chore(handoff): WP8 handoff` | 2026-12-18 | `WP8-handoff.md` |
 | WP9 | Docs and release prep; final report | open | | | |
