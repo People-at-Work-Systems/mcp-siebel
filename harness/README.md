@@ -10,22 +10,35 @@ understood, not a product.
 The harness replaces the pattern of the `authenticate` tool removed in
 mcp-siebel 0.2.3: signing in is the host's job, never a tool call.
 
-Status: **under construction (release 0.3.0)**. Done so far: the backend and
-frontend skeletons (WP1), the container stack with Traefik, Keycloak, mcp-siebel
-and the Siebel mock (WP2), and the sign-in (WP3): OIDC authorization code +
-PKCE through Keycloak, server-side sessions with encrypted tokens, refresh and
-logout, served together with the UI at `https://chat.localhost`, and the chat
-back end (WP4): MCP client, OpenAI-compatible and Anthropic providers, the agent
-loop with confirmation for non-read-only tools, streamed turns (SSE) and stored
-conversations. The chat UI, guardrails and the evaluation tooling follow in later
-work packages.
+Status: **release 0.3.0** — complete as a reference implementation, verified on
+the local stack with the mocks. Not run: full evaluation suites with a real model
+and a real Siebel, the end-to-end workflow on a runner, and the public-domain and
+real-Siebel variants (checklists). See the CHANGELOG.
+
+What is in it: OIDC authorization code + PKCE sign-in through Keycloak (or a
+customer's IdP) with server-side, encrypted sessions; an MCP client that calls
+mcp-siebel with the signed-in person's own token; OpenAI-compatible and Anthropic
+providers; an agent loop with confirmation for non-read-only tools; streamed
+turns and stored conversations; a chat UI in English and German; guardrails
+(role tool policy, topic filter, limits, audit log and admin view); the container
+stack; the evaluation tooling.
+
+Documentation: [`docs/harness/`](../docs/harness/architecture.md) —
+[architecture](../docs/harness/architecture.md),
+[configuration](../docs/harness/configuration.md),
+[guardrails](../docs/harness/guardrails.md),
+[deploy locally](../docs/harness/deploy-local.md),
+[deploy for a PoC](../docs/harness/deploy-poc.md),
+[host integration](../docs/harness/host-integration.md),
+[evaluation](../docs/harness/eval.md),
+[CI runner](../docs/harness/ci-runner.md).
 
 ## Layout
 
 ```
 backend/    Python 3.12 / FastAPI — the BFF (package "mcp-siebel-harness")
 frontend/   TypeScript / Next.js (static export) + Tailwind — the chat UI
-deploy/     container stack (WP2): compose.yaml, Traefik, Keycloak example
+deploy/     container stack: compose.yaml, Traefik, Keycloak example
             realm, Siebel mock, certificates
 eval/       evaluation: prompt suites (suites/en.json, de.json), run_suite.py, siebel_truth.py,
             tool_smoke.py, edge checks, and the login/chat/IdP check scripts
@@ -33,7 +46,7 @@ eval/       evaluation: prompt suites (suites/en.json, de.json), run_suite.py, s
 
 ## Quick start
 
-The local stack (WP2): Traefik, the example Keycloak with its Postgres and
+The local stack: Traefik, the example Keycloak with its Postgres and
 one-shot realm setup, mcp-siebel (oauth2 mode) and the Siebel mock (behind
 Traefik's internal entrypoint only), the harness and a scripted LLM mock (no
 API key needed; a real provider is set in `.env`). For a customer's own
@@ -107,9 +120,9 @@ The evaluation suites and the behavioural model of the chat (confirmation
 before non-read-only tools, round limits, frozen tool lists) derive from the
 harness of the first customer test, which its author kindly shared with us.
 
-
-The ported material is in `eval/`: the prompt suites `suites/en.json` (P01–P10)
-and `suites/de.json` (D01–D13) are derived from the customer test's
+The ported material is in `eval/`: the prompt suites `suites/en.json` (P01–P10,
+plus P11–P13)
+and `suites/de.json` (D01–D13, plus D14–D16) are derived from the customer test's
 `chatemu_prompts*.json`; `run_suite.py` follows its `chatemu_suite.py` (checks
 per turn: no error, a non-empty answer, round limit not hit, expected and
 forbidden tools, German answers); `siebel_truth.py` and `tool_smoke.py` are

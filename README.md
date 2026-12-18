@@ -28,6 +28,14 @@ Do not expect it to work unmodified against a production-customized Siebel.
 
 Planned direction (not a commitment): [ROADMAP.md](ROADMAP.md).
 
+**Harness (0.3.0).** [`harness/`](harness/README.md) is a separate reference
+host application — a browser chat that signs people in through Keycloak and
+talks to this server as that person — with a container stack for trying it
+locally (`make certs && make up`). It is not part of the server package; the
+server never imports it. Documentation: [`docs/harness/`](docs/harness/architecture.md);
+guide for integrating your own host: [`docs/harness/host-integration.md`](docs/harness/host-integration.md);
+for a customer's identity team: [`docs/keycloak-integration.md`](docs/keycloak-integration.md).
+
 ## Siebel prerequisites
 
 - Oracle Siebel **26.2+** with the **REST API** enabled (Siebel REST

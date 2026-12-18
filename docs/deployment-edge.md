@@ -63,6 +63,61 @@ authorization itself, turn that off (`publish_resource_metadata: false`).
   audience in it (audience mapper on its client, or a token exchange in the
   host). That change belongs to the host's repository, not this one.
 
+### (d) Traefik (the reference stack)
+
+The harness stack (`harness/deploy/`) uses Traefik as the edge and is the
+worked example in this repository. The parts that matter for mcp-siebel, from
+`harness/deploy/traefik/dynamic/` (hostnames shown are the local ones):
+
+```yaml
+http:
+  middlewares:
+    # Only the edge may assert identity: drop client-supplied copies.
+    strip-identity-headers:
+      headers:
+        customRequestHeaders:
+          SBL_USER: ""
+          X-Forwarded-User: ""
+          X-Forwarded-Access-Token: ""
+          X-Auth-Request-User: ""
+          SM_USER: ""
+          OAM_REMOTE_USER: ""
+  routers:
+    # Publish ONLY the MCP transport and its RFC 9728 metadata.
+    mcp:
+      rule: "Host(`mcp.example.org`) && PathPrefix(`/mcp`)"
+      entryPoints: [websecure]
+      service: mcp-siebel
+      tls: true
+      middlewares: [strip-identity-headers]
+    mcp-metadata:
+      rule: "Host(`mcp.example.org`) && PathPrefix(`/.well-known/oauth-protected-resource`)"
+      entryPoints: [websecure]
+      service: mcp-siebel
+      tls: true
+      middlewares: [strip-identity-headers]
+  services:
+    mcp-siebel:
+      loadBalancer:
+        servers:
+          - url: "http://mcp-siebel:8201"
+```
+
+Points to copy:
+
+- Traefik forwards the client's `Authorization: Bearer …` untouched; the
+  server verifies it. This edge authenticates nothing itself — the MCP client
+  (or the harness) signs the person in at the IdP.
+- `/health`, `/metrics` and the REST routes have **no router**, so they are not
+  reachable from outside.
+- Do **not** attach Traefik's `buffering` middleware to routes that stream (MCP
+  Streamable HTTP, the harness's server-sent events): it reads whole bodies
+  before forwarding. Without it, Traefik streams.
+- TLS: mkcert locally; ACME (Let's Encrypt) for a public domain — see
+  [docs/harness/deploy-poc.md](harness/deploy-poc.md), which labels what has and
+  has not been run.
+- A Siebel mock or a real Siebel stays on the internal network only.
+
 ## Keycloak steps (test realm — placeholders only)
 
 The client IDs below are examples. `mcp-siebel` is the example ID of the
@@ -117,16 +172,17 @@ troubleshooting table live in the guide for identity teams:
   as the anonymous user (e.g. GUESTCST) instead of failing. mcp-siebel always
   sends a token, but a misrouted or stripped header should fail closed.
 
-## Local sandbox
+## Local stack
 
 The harness stack of release 0.3.0 (`harness/deploy/`, `make certs && make up`
-from the repository root) replaces the old `dev/edge-sandbox/`: Traefik as
-the edge, an example Keycloak realm, mcp-siebel and a Siebel mock that
-introspects every bearer token — so the whole path — edge login → token
-verification → exchange → protected Siebel read per user — can be exercised
-locally before any customer session. It is a test/dev aid only: nothing in
-it is part of the server package, and no productive realm exports are
-included. See `harness/README.md`.
+from the repository root) replaced the old nginx-based `dev/edge-sandbox/`
+(removed in 0.3.0): Traefik as the edge, an example Keycloak realm, mcp-siebel
+and a Siebel mock that introspects every bearer token — so the whole path (edge
+login → token verification → exchange → protected Siebel read per user) can be
+exercised locally before any customer session. It is a test/dev aid only:
+nothing in it is part of the server package, and no productive realm exports
+are included. See [docs/harness/deploy-local.md](harness/deploy-local.md) and
+[docs/harness/architecture.md](harness/architecture.md).
 
 ## `/health` behind a proxy
 

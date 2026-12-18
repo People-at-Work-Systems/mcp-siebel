@@ -26,7 +26,7 @@ be reverted.
    for the verified caller (OAuth2) or for the configured development user
    (SSO header mode). Handling credentials is a job for a host or the
    harness. A host-side sign-in that is consistent with the OAuth2 path is
-   rebuilt with the harness in 0.3.0.
+   rebuilt with the harness in 0.3.0 (shipped).
 4. **stdio stays a dev/test transport** using the Siebel SSO header and the
    development user from the configuration. Production use goes through the
    HTTP transport behind the edge.
@@ -55,7 +55,7 @@ directly. Typical edges:
 - Keycloak with a reverse proxy, nginx with oauth2-proxy, or IIS with Apache
 - LiteLLM or a custom gateway that handles user authentication and
   authorization
-- a host application, such as the harness planned for 0.3.0, that signs its
+- a host application, such as the harness shipped in 0.3.0, that signs its
   users in and calls mcp-siebel on their behalf
 
 The edge authenticates the person. Siebel then decides what that person may
@@ -116,12 +116,12 @@ believes is calling.
 | Per-user Siebel OAuth token (token exchange or forward) | | ✓ | | | | | |
 | Sessions created by the transport; `authenticate` tool removed | | ✓ | | | | | |
 | Streamable HTTP transport for production | | ✓ | | | | | |
-| Host-side sign-in consistent with OAuth2 | | | ● | | | | |
+| Host-side sign-in consistent with OAuth2 | | | ✓ | | | | |
 | Server-side PKCE sign-in without an edge | | | | | | | ○ |
 | Service-account access for approved machine workloads | | | | | | | ○ |
 | **Guardrails** | | | | | | | |
 | Simple guardrails in the server (Siebel-only scope, read-only notice) | | ✓ | | | | | |
-| Extended guardrails in the harness | | | ● | | | | |
+| Extended guardrails in the harness | | | ✓ | | | | |
 | **Customer-test fixes** | | | | | | | |
 | MCP tool annotations (`readOnlyHint`, `destructiveHint`) | | ✓ | | | | | |
 | `describe_repository` on Siebel 26.x | | ✓ | | | | | |
@@ -129,8 +129,8 @@ believes is calling.
 | `sort_spec` normalisation; actionable Siebel error texts | | ✓ | | | | | |
 | Private `/health` detail; configurable bind address and port | | ✓ | | | | | |
 | **Harness** | | | | | | | |
-| Browser chat interface, separate from the server | | | ● | | | | |
-| Gateway functions (sign-in, per-user MCP connection) | | | ● | | | | |
+| Browser chat interface, separate from the server | | | ✓ | | | | |
+| Gateway functions (sign-in, per-user MCP connection) | | | ✓ | | | | |
 | **CLI & operability** | | | | | | | |
 | `--list-tools` | | | | ● | | | |
 | `--check-config` | | | | ● | | | |
@@ -265,29 +265,44 @@ This project targets the classic Siebel REST endpoint directly and offers
 stdio access for development and composed tools such as the responsibility
 lookup.
 
-## 0.3.0 — Harness
+## 0.3.0 — Harness (done)
 
 **Theme:** a lightweight harness that people can use in a browser, kept
-strictly separate from the MCP server.
+strictly separate from the MCP server. Shipped in `harness/`; documentation in
+[`docs/harness/`](docs/harness/) and [`harness/README.md`](harness/README.md).
 
-- **Separation.** The harness lives in the same repository in its own
-  directory and package, with its own entry point and optional dependencies.
-  The server never imports it, and a server install does not pull it in. It
-  talks to mcp-siebel only through the public MCP interface, like any other
-  client.
-- **Browser chat interface.** A chat page that signs the user in through the
-  IdP and talks to mcp-siebel as that user.
-- **Gateway functions.** Sign-in and token handling for its users, one MCP
-  connection per user, and the host-side sign-in that replaces the removed
-  `authenticate` flow for host applications, built consistently with the
-  OAuth2 path.
-- **Extended guardrails.** A configurable system prompt and policies on top
-  of the server's simple guardrails, for example allowed topics or tools per
-  deployment.
-- **Starting point.** The ChatGPT stand-in and prompt suites from the first
-  customer test show the needed behaviour on the wire: discovery from the
-  401, authorization code with PKCE, refresh, and confirmation before any
-  tool that is not read-only.
+What shipped:
+
+- **Separation.** The harness lives in its own directory and package
+  (`mcp-siebel-harness`), with its own dependencies and CI. The server never
+  imports it, nothing under `harness/` is in the server wheel, and the harness
+  talks to mcp-siebel only through the public MCP interface. Both directions are
+  pinned by tests. The server itself changed only in its version number.
+- **Browser chat interface.** A Next.js chat (English and German) that streams
+  answers, renders Markdown tables, shows tool calls, asks for confirmation
+  before any tool that is not read-only, and keeps a conversation list.
+- **Gateway functions.** A FastAPI backend-for-frontend: OIDC authorization code
+  + PKCE against Keycloak (or a customer's IdP), tokens kept server-side and
+  encrypted, refresh and logout, and one MCP connection per chat turn with the
+  signed-in person's own token. This is the host-side sign-in that replaces the
+  removed `authenticate` flow ([host integration guide](docs/harness/host-integration.md)).
+- **Extended guardrails.** Configurable harness prompt after the server's
+  instructions, per-role tool policy, a topic filter (rules, optionally a
+  classifier), request/size/round limits, and an audit log with an admin view.
+- **LLM providers.** OpenAI-compatible and Anthropic, selected by configuration;
+  a scripted `llm-mock` for tests.
+- **Container stack.** Traefik (mkcert locally), an example Keycloak realm, mcp-siebel in
+  `oauth2` mode, a Siebel mock that introspects every token, and a
+  `customer-idp` profile for a customer's own Keycloak with the
+  [integration guide](docs/keycloak-integration.md). Replaces `dev/edge-sandbox/`.
+- **Evaluation tooling.** EN/DE prompt suites, a suite runner, ground-truth and
+  tool-smoke scripts, edge checks, and a self-hosted-runner end-to-end workflow.
+
+Not done in 0.3.0 (carried forward as open items, not commitments): full suite
+runs with a real model and a real Siebel, the end-to-end workflow on a real
+runner, and the public-domain (`poc`) and `real-siebel` variants, which are
+written up as checklists in [`docs/harness/deploy-poc.md`](docs/harness/deploy-poc.md)
+and have not been executed.
 
 ## 0.4.0 — CLI, operability & publishing
 

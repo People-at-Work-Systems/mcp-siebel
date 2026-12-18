@@ -73,13 +73,18 @@ tests/                 mocked HTTP (no live Siebel needed); fixtures/siebel_26x
                        development user (SIEBEL_SSO_DEV_USER)
 docs/                  tool-specs.md, configuration.md (the one config reference,
                        incl. the auth section), deployment-edge.md,
-                       tool-verification.md, windows-service.md, mcp-clients.md,
-                       examples/, reviews/, specs/
+                       keycloak-integration.md (guide for a customer's identity
+                       team), oauth2_token_exchange.md, tool-verification.md,
+                       windows-service.md, mcp-clients.md, harness/ (the harness
+                       docs: architecture, configuration, guardrails,
+                       deploy-local, deploy-poc, host-integration, eval,
+                       ci-runner), examples/, reviews/, specs/
 dev/                   dev/generate_config_schema.py regenerates
                        config.schema.json
 harness/               the reference host application of release 0.3.0 (BFF +
-                       chat UI + container stack), strictly separate from the
-                       server — see the repo Makefile and handoff/0.3.0/;
+                       chat UI + container stack + evaluation tooling),
+                       strictly separate from the server — harness/README.md,
+                       docs/harness/, the repo Makefile and handoff/0.3.0/;
                        never imported by the server, never in the wheel
 ```
 
@@ -212,6 +217,13 @@ a startup warning when no token is set; in `oauth2` mode the token is ignored.
   `notifications`, `watcher`, `siebel_client`, `schema_cache`) must not import
   from `mcp_siebel.handlers`. Handlers are the escape hatch, not a framework
   dependency.
+- **`tests/test_harness_separation.py`** (server suite) and
+  **`harness/backend/tests/test_separation.py`** (harness suite) — the
+  harness/server separation, both directions: no file under `src/mcp_siebel`
+  imports the harness package, and the harness (source, dev scripts, tests)
+  never imports `mcp_siebel`; the wheel's `packages` stay
+  `["src/mcp_siebel"]`, so nothing under `harness/` ships with the server. The
+  harness talks to the server only through the public MCP interface.
 - **`tests/test_no_sibling_refs.py`** — the bundled spec has no `$ref` with
   sibling keys.
 - **`tests/test_spec_schema.py`** — the JSON Schema's render enums cover every
@@ -246,8 +258,14 @@ client setup: [`docs/mcp-clients.md`](docs/mcp-clients.md).
   properties at load time; signing in is the transport's job.
 - **Model-facing text lives in the spec or under `prompts/`**, never in Python
   code.
-- **The planned harness (0.3.0) stays separate** — its own directory and
-  package; the server never imports it, a server install never pulls it in.
+- **The harness stays separate** — its own directory (`harness/`), package
+  (`mcp-siebel-harness`), dependencies, CI (`harness.yml`, `harness-e2e.yml`)
+  and checks (`make test` from the repo root). The server never imports it, a
+  server install never pulls it in, and a server change for the harness is
+  not made without a recorded decision (0.3.0 needed none). Harness checks:
+  `make test`; the container stack: `make certs && make up`, `make e2e`, the
+  `eval-*` targets (see `harness/README.md`). The server's own checks above do
+  not run the harness.
 - **Match the surrounding code** — comment density, naming, the `_`prefixed
   internal helper style, `from __future__ import annotations` at the top.
 - **Commits** end with `Co-Authored-By: Claude Code <noreply@anthropic.com>`.
