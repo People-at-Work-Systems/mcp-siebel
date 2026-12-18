@@ -1,6 +1,7 @@
-# Harness targets (release 0.3.0 — PLAN.md section 8.1). The E2E and
-# evaluation targets ship in WP5/WP8. `test` runs the harness backend and
-# frontend checks from a clean state.
+# Harness targets (release 0.3.0 — PLAN.md section 8.1). `test` runs the
+# harness backend and frontend checks (incl. the UI tests against a fake BFF,
+# no Docker needed); `e2e` drives the running stack (`make up`) in a browser.
+# The evaluation target ships in WP8.
 
 COMPOSE := docker compose -f harness/deploy/compose.yaml
 
@@ -23,10 +24,10 @@ test:
 	cd harness/frontend && npm run check:i18n
 	cd harness/frontend && npm run typecheck
 	cd harness/frontend && npm run build
+	cd harness/frontend && npm run test:ui
 
 e2e:
-	@echo "make e2e ships in WP5/WP8 (Playwright against the compose stack)"
-	@exit 1
+	cd harness/frontend && npm run test:stack
 
 eval:
 	@echo "make eval ships in WP8 (evaluation suites against the stack)"

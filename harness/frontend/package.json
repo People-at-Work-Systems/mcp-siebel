@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "check:i18n": "node scripts/check-i18n.mjs"
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test:ui": "playwright test --project=ui",
+    "test:stack": "playwright test --project=stack"
   },
   "dependencies": {
     "next": "16.5.3",

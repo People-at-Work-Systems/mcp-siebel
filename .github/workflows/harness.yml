@@ -2,7 +2,8 @@ name: harness
 
 # Harness checks (release 0.3.0 — PLAN.md section 12.2). Path-filtered so
 # server-only changes do not run harness jobs (and ci.yml keeps checking the
-# server unchanged). The e2e job on the self-hosted runner is added in WP8.
+# server unchanged). The e2e job on the self-hosted runner is added in WP8;
+# the "ui" Playwright project (fake BFF, no Docker) runs in the frontend job.
 
 on:
   push:
@@ -50,3 +51,5 @@ jobs:
       - run: npm run check:i18n
       - run: npm run typecheck
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
