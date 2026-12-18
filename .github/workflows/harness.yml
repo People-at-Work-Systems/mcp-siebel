@@ -32,6 +32,7 @@ jobs:
       - run: uv sync --extra dev
       - run: uv run python -m pytest -q
       - run: uv run ruff check src tests dev
+      - run: uv run ruff check --config pyproject.toml --extend-ignore E501 ../eval
       - run: uv run mypy src
 
   frontend:

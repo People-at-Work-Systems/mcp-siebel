@@ -27,7 +27,8 @@ backend/    Python 3.12 / FastAPI — the BFF (package "mcp-siebel-harness")
 frontend/   TypeScript / Next.js (static export) + Tailwind — the chat UI
 deploy/     container stack (WP2): compose.yaml, Traefik, Keycloak example
             realm, Siebel mock, certificates
-eval/       evaluation suites and ground-truth scripts (WP8)
+eval/       evaluation: prompt suites (suites/en.json, de.json), run_suite.py, siebel_truth.py,
+            tool_smoke.py, edge checks, and the login/chat/IdP check scripts
 ```
 
 ## Quick start
@@ -68,6 +69,24 @@ cd backend && uv sync --extra dev && uv run python -m pytest -q
 cd frontend && npm install && npm run build
 ```
 
+## Evaluation
+
+```bash
+make eval-smoke     # EN + DE smoke subset through the chat, all three test users (llm-mock)
+make eval-tools     # every enabled tool over MCP vs the Siebel mock read directly
+make eval-edge      # the mock refuses token-less / SBL_USER-only requests; only exchanged tokens reach Siebel
+make eval-truth ARGS='cable Account/Account --count --group Country'
+make eval SUITE=de  # the full suite: a real model (set it in .env) and, ideally, a real Siebel
+```
+
+`make eval-smoke` and the browser tests need the write-enabled tool spec
+(`make e2e-stack`, which `make e2e` runs first) so the confirmation path is
+exercised; the harness limits requests to 20 per minute per user, and the
+runner paces itself below that — do not start two runs for the same user
+within a minute. The checks, the suites and the one-minute rule are described
+in the docstrings of `eval/run_suite.py` and `eval/suite_checks.py`; CI runs
+all of this on a self-hosted runner ([`docs/harness/ci-runner.md`](../docs/harness/ci-runner.md)).
+
 ## Separation rules (binding)
 
 - The harness **never imports** `mcp_siebel`; it talks to the server only
@@ -87,5 +106,18 @@ cd frontend && npm install && npm run build
 The evaluation suites and the behavioural model of the chat (confirmation
 before non-read-only tools, round limits, frozen tool lists) derive from the
 harness of the first customer test, which its author kindly shared with us.
-(The ported prompt suites land in `eval/` in a later work package; publishing
-them under MIT is open item O1 of the release plan.)
+
+
+The ported material is in `eval/`: the prompt suites `suites/en.json` (P01–P10)
+and `suites/de.json` (D01–D13) are derived from the customer test's
+`chatemu_prompts*.json`; `run_suite.py` follows its `chatemu_suite.py` (checks
+per turn: no error, a non-empty answer, round limit not hit, expected and
+forbidden tools, German answers); `siebel_truth.py` and `tool_smoke.py` are
+re-written from its scripts of the same names. All of it is re-implemented
+here — no code was copied from the Go program. Changes against the original:
+"Who am I signed in as?" now expects `get_signed_in_user` (the `authenticate`
+tool is gone), and each suite gained off-topic and ambiguous prompts for the
+topic filter. **Open item O1:** publishing this derived material under the MIT
+licence needs the author's confirmation, which has not been given yet — the
+maintainer confirms it before the 0.3.0 release; until then treat the files in
+`eval/suites/` and the three ported scripts as pending that confirmation.
