@@ -8,9 +8,9 @@ part).
 |---|---|---|---|---|---|
 | WP0 | Prerequisites on main, branch, handoff files | done | `efb091b` (fast-forwarded into `main`), `74a8da3` (`main`), `chore(handoff): WP0 handoff` (this commit, on the branch) | 2026-12-17 | `WP0-handoff.md` |
 | WP1 | Skeleton: `harness/` layout, backend package with config and health, frontend skeleton with i18n and Tailwind, Makefile targets, separation tests | done | `dd46ad0`, `f186cc2`, `aee6ac7` | 2026-12-17 | `WP1-handoff.md` |
-| WP2 | Container stack: Traefik (mkcert + ACME), Keycloak + Postgres + setup, example realm and partial-import file, mcp-siebel image/config, Siebel mock moved and extended, `dev/edge-sandbox` removed | split (WP2a done, WP2b open) | | | |
+| WP2 | Container stack: Traefik (mkcert + ACME), Keycloak + Postgres + setup, example realm and partial-import file, mcp-siebel image/config, Siebel mock moved and extended, `dev/edge-sandbox` removed | done (as WP2a + WP2b) | | | |
 | WP2a | Traefik (mkcert + ACME), certificates, Keycloak + Postgres + setup, example realm, partial-import file + consistency test, `make certs/up/down` | done | `89adcd3`, `311e9ee`, `chore(handoff): WP2a handoff` | 2026-12-17 | `WP2a-handoff.md` |
-| WP2b | mcp-siebel image and config in the stack, Siebel mock moved and extended (introspection, per-user data), llm-mock, external MCP client tool call as `cable`, removal of `dev/edge-sandbox` and reference updates | open | | | |
+| WP2b | mcp-siebel image and config in the stack, Siebel mock moved and extended (introspection, per-user data), external MCP client tool call as `cable`, removal of `dev/edge-sandbox` and reference updates | done | `d7ca133`, `chore(handoff): WP2b handoff` | 2026-12-18 | `WP2b-handoff.md` |
 | WP3 | BFF authentication and session store | open | | | |
 | WP4 | MCP client, LLM providers, agent loop, streaming API, conversation storage | open | | | |
 | WP5 | Chat UI: streaming, Markdown tables, tool cards, confirmation dialog, conversation list, EN/DE | open | | | |
