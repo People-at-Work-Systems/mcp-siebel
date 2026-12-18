@@ -35,8 +35,11 @@ eval/       evaluation suites and ground-truth scripts (WP8)
 The local stack (WP2): Traefik, the example Keycloak with its Postgres and
 one-shot realm setup, mcp-siebel (oauth2 mode) and the Siebel mock (behind
 Traefik's internal entrypoint only), the harness and a scripted LLM mock (no
-API key needed; a real provider is set in `.env`). The profiles for a real
-Siebel / a customer IdP / a PoC domain follow in later work packages.
+API key needed; a real provider is set in `.env`). For a customer's own
+Keycloak instead of the example one, a real Siebel, or a PoC server with a
+domain, see [`docs/harness/deploy-poc.md`](../docs/harness/deploy-poc.md)
+(`make up-customer-idp`; the guide for the customer's IT is
+[`docs/keycloak-integration.md`](../docs/keycloak-integration.md)).
 
 ```bash
 brew install mkcert                       # once; on Linux see the mkcert README
