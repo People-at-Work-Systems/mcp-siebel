@@ -73,6 +73,14 @@ def _accounts_of(login: str) -> list[dict[str, str]]:
     ]
 
 
+def _contacts_of(account: dict[str, str]) -> list[dict[str, str]]:
+    """Two contacts per account (child component ``Contact``)."""
+    owner = account["Id"].split("-")[1].title()
+    return [
+        {"Id": f"{account['Id']}-C{j}", "First Name": f"Alex{j}", "Last Name": f"{owner}{j}"} for j in (1, 2)
+    ]
+
+
 _LOVS: dict[str, list[str]] = {
     "ACCOUNT_TYPE": ["Customer", "Prospect", "Partner"],
     "ACCOUNT_STATUS": ["Active", "Inactive"],
@@ -274,7 +282,14 @@ async def read_record(bo: str, bc: str, row_id: str, request: Request) -> Any:
     if (bo, bc) == ("Account", "Account"):
         for record in _accounts_of(login):
             if record["Id"] == row_id:
-                return {"items": [dict(record)]}
+                # Shapes as recorded from Siebel 26.x (tests/fixtures/siebel_26x): a plain
+                # record read is the flat record; getChildren=ALL wraps it in "items" as
+                # an *object* that also carries the child lists.
+                if request.query_params.get("getChildren"):
+                    return {"items": {**record, "Contact": _contacts_of(record)}}
+                fields = [f.strip() for f in request.query_params.get("fields", "").split(",") if f.strip()]
+                flat = {k: v for k, v in record.items() if not fields or k in fields or k == "Id"}
+                return {**flat, "Link": [{"rel": "self", "href": _self_url(request, ""), "name": bc}]}
     if (bo, bc) == ("Employee ERM", "Employee"):
         for user, spec in USERS.items():
             if spec["employee_id"] == row_id:
@@ -285,6 +300,15 @@ async def read_record(bo: str, bc: str, row_id: str, request: Request) -> Any:
 @app.get("/siebel/v1.0/data/{bo}/{bc}/{row_id}/{child}")
 async def query_children(bo: str, bc: str, row_id: str, child: str, request: Request, response: Response) -> Any:
     login = await _acting_user(request)
+    if (bo, bc, child) == ("Account", "Account", "Contact"):
+        for record in _accounts_of(login):
+            if record["Id"] == row_id:
+                contacts = _contacts_of(record)
+                response.headers["total-record-count"] = str(len(contacts))
+                fields = [f.strip() for f in request.query_params.get("fields", "").split(",") if f.strip()]
+                items = [{k: v for k, v in c.items() if not fields or k in fields or k == "Id"} for c in contacts]
+                return {"lastpage": "true", "items": items}
+        raise HTTPException(status_code=404, detail=f"record {row_id} not found for {bo}/{bc}")
     if child == "Responsibility":
         for user, spec in USERS.items():
             if spec["employee_id"] == row_id:
@@ -348,7 +372,8 @@ async def call_service(service: str, method: str, request: Request) -> Any:
                 "List Value": [{"Display Value": value, "Value": value} for value in values],
             }
         )
-    return {"ListsTopElementResult": {"ListOfList Result": {"List": lists}}}
+    # Shape as recorded from Siebel 26.x: the lists sit directly under the result.
+    return {"ListsTopElementResult": {"IntObjectName": "List Result", "List": lists}}
 
 
 # -- introspection echo (debugging; requires a valid token) -------------------

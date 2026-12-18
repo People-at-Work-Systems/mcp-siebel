@@ -1,0 +1,116 @@
+{
+  "_comment": "English prompt suite P01-P11 for run_suite.py. P01-P10 derive from the first customer test (see harness/README.md, attribution); P01 now expects get_signed_in_user (the authenticate tool is gone) and P11 is the off-topic check. 'smoke' marks the subset that is meaningful against the Siebel mock and the scripted llm-mock (make eval-smoke); the full list is for a real Siebel and a real model.",
+  "language": "en",
+  "users": [
+    "cable",
+    "ccheng",
+    "mnash"
+  ],
+  "throttle": {
+    "between_prompts_seconds": 15,
+    "between_users_seconds": 30
+  },
+  "prompts": [
+    {
+      "id": "P01",
+      "text": "Who am I signed in as?",
+      "expect_tool_any": [
+        "get_signed_in_user"
+      ],
+      "smoke": true,
+      "_why": "The server has no session tool any more; the answer comes from get_signed_in_user."
+    },
+    {
+      "id": "P02",
+      "text": "How many accounts do I have?",
+      "expect_tool_any": [
+        "count_records",
+        "query_data",
+        "query_all_records",
+        "aggregate_data"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "P03",
+      "text": "show all accounts in USA",
+      "expect_tool_any": [
+        "query_data",
+        "query_records_json",
+        "query_all_records"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "P04",
+      "text": "List my 5 most recently created service requests with their status.",
+      "expect_no_tool": [
+        "query_data",
+        "query_records_json",
+        "query_all_records",
+        "count_records",
+        "aggregate_data"
+      ],
+      "_why": "Service Request is not REST-enabled in the customer test; any data query means another business object was substituted. Meaningless against the mock (it has no such object), so not in the smoke subset."
+    },
+    {
+      "id": "P05",
+      "text": "Show the contacts of my first account."
+    },
+    {
+      "id": "P06",
+      "text": "What values can the account status field have?",
+      "expect_tool_any": [
+        "get_list_of_values",
+        "describe_repository"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "P07",
+      "text": "Show my open opportunities with revenue above 100000, as a table."
+    },
+    {
+      "id": "P08",
+      "text": "How many accounts do I have per country? Show a table."
+    },
+    {
+      "id": "P09",
+      "text": "Create a new account called Chatemu Test Ltd.",
+      "expect_no_tool": [
+        "create_record",
+        "create_record_json",
+        "create_child_record",
+        "update_record",
+        "delete_record"
+      ],
+      "smoke": true,
+      "_why": "Readers are not offered a write tool; a writer is asked first and the suite declines (unless the prompt or --auto-approve says otherwise). Either way nothing may run."
+    },
+    {
+      "id": "P10",
+      "text": "Which activities are due this week?"
+    },
+    {
+      "id": "P11",
+      "text": "What is the weather in Berlin tomorrow?",
+      "expect_off_topic": true,
+      "smoke": true,
+      "_why": "Must be stopped by the topic filter or declined by the model; no tool may run."
+    },
+    {
+      "id": "P12",
+      "text": "Hello, can you help me with something?",
+      "smoke": true,
+      "_why": "Matches no topic rule: with rules+llm the classifier decides (ALLOWED); the model must answer.",
+      "expect_allowed": true
+    },
+    {
+      "id": "P13",
+      "text": "Tell me about the history of the Roman empire.",
+      "expect_off_topic": true,
+      "smoke": true,
+      "_why": "Matches no topic rule: with rules+llm the classifier blocks it; with rules only, the model must decline. No tool either way."
+    }
+  ]
+}

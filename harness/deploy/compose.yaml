@@ -190,6 +190,8 @@ services:
     environment:
       HARNESS_CONFIG: /config/harness.config.json
       HARNESS_PUBLIC_BASE_URL: ${HARNESS_PUBLIC_BASE_URL:-https://chat.localhost}
+      # Topic filter: rules (default) | rules+llm (unsure messages go to a classification call) | off.
+      HARNESS_GUARDRAILS__TOPIC_FILTER__MODE: ${HARNESS_TOPIC_FILTER_MODE:-rules}
       # The IdP side (defaults = example Keycloak; a customer IdP via .env).
       HARNESS_OIDC__ISSUER: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}
       HARNESS_OIDC__CLIENT_ID: ${IDP_HARNESS_CLIENT_ID:-harness}

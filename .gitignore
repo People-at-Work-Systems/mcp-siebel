@@ -18,3 +18,6 @@ harness/deploy/certs/*.pem
 
 # Generated E2E tool spec (harness/deploy/mcp-siebel/make_e2e_spec.py)
 harness/deploy/mcp-siebel/specs/*.json
+
+# evaluation reports (harness/eval/run_suite.py, tool_smoke.py)
+harness/eval/results/

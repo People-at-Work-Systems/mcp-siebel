@@ -30,12 +30,11 @@ import os
 import ssl
 import sys
 import time
-import urllib.parse
 from pathlib import Path
 from typing import Any
 
 import httpx
-from bff_login_check import _COOKIE, _JWT, _keycloak_login, check, _failures  # noqa: PLC2701
+from bff_login_check import _COOKIE, _JWT, _failures, _keycloak_login, check  # noqa: PLC2701
 
 _DEFAULT_CA = Path(__file__).resolve().parents[1] / "deploy" / "certs" / "rootCA.pem"
 
@@ -124,7 +123,7 @@ def main() -> int:
     check(cid in [c["id"] for c in client.get("/api/conversations").json()], "conversation is listed")
 
     # 4 -- history replay
-    follow = stream_turn(client, cid, "And what is the capital of France?", args.base)
+    follow = stream_turn(client, cid, "Please list my accounts as well.", args.base)
     check(follow[-1][0] == "done", "a follow-up turn in the same conversation completes")
 
     # 5 -- isolation
