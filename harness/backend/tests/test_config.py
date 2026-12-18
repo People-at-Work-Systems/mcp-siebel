@@ -138,3 +138,18 @@ def _builder():
 def test_shipped_config_schema_matches_model() -> None:
     shipped_path = _REPO / "backend" / "src" / "mcp_siebel_harness" / "config.schema.json"
     assert json.loads(shipped_path.read_text(encoding="utf-8")) == _builder()()
+
+
+def test_serving_requires_the_llm_settings(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from mcp_siebel_harness.config import HarnessSettings, LlmConfig, OidcConfig, validate_for_serving
+
+    monkeypatch.delenv("HARNESS_CONFIG", raising=False)
+    base = {"public_base_url": "https://chat.test", "oidc": OidcConfig(issuer="https://idp.test", client_id="harness")}
+
+    with pytest.raises(HarnessConfigError, match=r"llm\.model.*llm\.base_url"):
+        validate_for_serving(HarnessSettings(**base))
+    with pytest.raises(HarnessConfigError, match=r"llm\.base_url"):
+        validate_for_serving(HarnessSettings(**base, llm=LlmConfig(model="m")))
+    validate_for_serving(HarnessSettings(**base, llm=LlmConfig(model="m", base_url="https://llm.test/v1")))
+    # Anthropic has a default endpoint: only the model is needed.
+    validate_for_serving(HarnessSettings(**base, llm=LlmConfig(provider="anthropic", model="m")))

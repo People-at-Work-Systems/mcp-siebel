@@ -14,9 +14,11 @@ Status: **under construction (release 0.3.0)**. Done so far: the backend and
 frontend skeletons (WP1), the container stack with Traefik, Keycloak, mcp-siebel
 and the Siebel mock (WP2), and the sign-in (WP3): OIDC authorization code +
 PKCE through Keycloak, server-side sessions with encrypted tokens, refresh and
-logout, served together with the UI at `https://chat.localhost`. The chat
-(LLM, MCP client, guardrails) and the evaluation tooling follow in later work
-packages.
+logout, served together with the UI at `https://chat.localhost`, and the chat
+back end (WP4): MCP client, OpenAI-compatible and Anthropic providers, the agent
+loop with confirmation for non-read-only tools, streamed turns (SSE) and stored
+conversations. The chat UI, guardrails and the evaluation tooling follow in later
+work packages.
 
 ## Layout
 
@@ -32,9 +34,9 @@ eval/       evaluation suites and ground-truth scripts (WP8)
 
 The local stack (WP2): Traefik, the example Keycloak with its Postgres and
 one-shot realm setup, mcp-siebel (oauth2 mode) and the Siebel mock (behind
-Traefik's internal entrypoint only). The harness container, the LLM mock and
-the profiles for a real Siebel / a customer IdP / a PoC domain follow in
-later work packages.
+Traefik's internal entrypoint only), the harness and a scripted LLM mock (no
+API key needed; a real provider is set in `.env`). The profiles for a real
+Siebel / a customer IdP / a PoC domain follow in later work packages.
 
 ```bash
 brew install mkcert                       # once; on Linux see the mkcert README
@@ -47,6 +49,8 @@ KC_SAMPLE_PASSWORD=... uv run python harness/eval/external_mcp_client.py --user 
 #   → the full external-client flow: discovery, PKCE sign-in, token, tool calls
 # the sign-in as a browser does it (login, session cookie, /api/me, logout):
 KC_SAMPLE_PASSWORD=... uv run python harness/eval/bff_login_check.py --user cable
+# a chat turn with a tool call, streamed, as two users (different Siebel data):
+KC_SAMPLE_PASSWORD=... uv run python harness/eval/chat_turn_check.py --user cable --other-user ccheng
 make down
 ```
 

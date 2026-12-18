@@ -1,7 +1,7 @@
 # Harness container stack (release 0.3.0 — PLAN.md sections 6.1 and 9).
 #
 # Services: traefik, keycloak + its Postgres, keycloak-setup (WP2a); mcp-siebel,
-# siebel-mock (WP2b); harness (WP3). llm-mock follows with WP4.
+# siebel-mock (WP2b); harness (WP3); llm-mock (WP4).
 #
 # Profiles:
 #   example-idp  the example Keycloak and its Postgres (active for the local
@@ -159,6 +159,12 @@ services:
       HARNESS_CONFIG: /config/harness.config.json
       HARNESS_OAUTH_CLIENT_SECRET: ${HARNESS_CLIENT_SECRET:?HARNESS_CLIENT_SECRET must be set in .env}
       HARNESS_ENCRYPTION_KEY: ${HARNESS_ENCRYPTION_KEY:?HARNESS_ENCRYPTION_KEY must be set in .env (a Fernet key, see .env.example)}
+      # The model provider: the scripted llm-mock unless .env says otherwise
+      # (HARNESS_LLM_PROVIDER / _BASE_URL / _MODEL / _API_KEY — see .env.example).
+      HARNESS_LLM__PROVIDER: ${HARNESS_LLM_PROVIDER:-openai_compat}
+      HARNESS_LLM__BASE_URL: ${HARNESS_LLM_BASE_URL:-http://llm-mock:8080/v1}
+      HARNESS_LLM__MODEL: ${HARNESS_LLM_MODEL:-mock-model}
+      HARNESS_LLM_API_KEY: ${HARNESS_LLM_API_KEY:-}
       SSL_CERT_FILE: /certs/rootCA.pem
     volumes:
       - ./harness.config.example.json:/config/harness.config.json:ro
@@ -168,12 +174,23 @@ services:
     depends_on:
       keycloak:
         condition: service_healthy
+      llm-mock:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8300/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 6
       start_period: 10s
+
+  llm-mock:
+    # A scripted OpenAI-compatible model: deterministic tool calls for the
+    # harness's checks and the evaluation smoke runs, no API key needed. Internal
+    # network only. Replaced by a real provider through .env (see harness above).
+    build:
+      context: ./llm-mock
+    restart: unless-stopped
+    networks: ["stack"]
 
   keycloak-setup:
     # One-shot: after the realm import, set the client secrets and the sample

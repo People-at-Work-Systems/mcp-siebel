@@ -294,9 +294,13 @@ def validate_for_serving(settings: HarnessSettings) -> None:
             ("public_base_url", settings.public_base_url),
             ("oidc.issuer", settings.oidc.issuer),
             ("oidc.client_id", settings.oidc.client_id),
+            ("llm.model", settings.llm.model),
         )
         if not value
     ]
+    # Anthropic has a default endpoint; an OpenAI-compatible one does not.
+    if settings.llm.provider == "openai_compat" and not settings.llm.base_url:
+        missing.append("llm.base_url")
     if missing:
         raise HarnessConfigError(f"missing required setting(s): {', '.join(missing)}")
     if not settings.public_base_url.startswith("https://"):
