@@ -1,11 +1,12 @@
-"""The harness's JSON API (``/api``): ``/api/me`` and the chat endpoints. The
-admin audit view follows in WP6. Every unsafe request needs the CSRF header
+"""The harness's JSON API (``/api``): ``/api/me``, the chat endpoints and the
+admin audit view (admin role only). Every unsafe request needs the CSRF header
 (``require_csrf`` on the router); every endpoint needs a signed-in session."""
 
 from fastapi import APIRouter, Depends, Request
 
 from ..auth import SessionContext, current_session
 from ..auth.csrf import require_csrf
+from .admin import router as admin_router
 from .chat import router as chat_router
 
 router = APIRouter(prefix="/api", tags=["api"], dependencies=[Depends(require_csrf)])
@@ -20,8 +21,11 @@ async def me(request: Request, session: SessionContext = Depends(current_session
         "username": session.username,
         "siebel_login": session.siebel_login,
         "roles": session.roles,
+        # Whether the audit view is open to this person (the UI shows a link).
+        "admin": request.app.state.settings.guardrails.admin_role in session.roles,
         "default_language": request.app.state.settings.ui.default_language,
     }
 
 
 router.include_router(chat_router)
+router.include_router(admin_router)

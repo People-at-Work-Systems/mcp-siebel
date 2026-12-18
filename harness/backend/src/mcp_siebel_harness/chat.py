@@ -28,8 +28,10 @@ from pathlib import Path
 from typing import Any
 
 from .agent import AgentLimits, TurnRecorder, run_turn
+from .audit import AuditLog
 from .auth import AuthService, SessionContext
 from .config import HarnessSettings
+from .guardrails import RateLimiter, TopicFilter, filter_tools, known_roles
 from .llm import LlmError, LlmProvider, Message, ToolCall
 from .mcp_client import McpUnavailableError, TokenProvider, ToolBackend, ToolInfo
 from .store import ConversationRecord, ConversationStore, StoredMessage
@@ -39,6 +41,16 @@ log = logging.getLogger("mcp_siebel_harness.chat")
 CONFIRMATION_TIMEOUT = 300  # seconds
 KEEPALIVE_SECONDS = 15  # SSE comment frames while a turn is quiet (proxies close idle streams)
 TITLE_CHARS = 60
+
+# What the person is told when a guardrail stops a request. The UI shows its
+# own localized text for these codes; this is the fallback and what API
+# clients see.
+GUARD_MESSAGES = {
+    "rate_limited": "You are sending messages too quickly. Please wait a moment and try again.",
+    "no_role": "Your account has no role that allows the Siebel tools in this chat. Ask an administrator for access.",
+    "topic_blocked": "This assistant only helps with Siebel CRM work, so this message was not sent to the model.",
+    "topic_unavailable": "This message could not be checked right now. Please try again in a moment.",
+}
 
 McpOpener = Callable[[TokenProvider], AbstractAsyncContextManager[ToolBackend]]
 
@@ -88,6 +100,8 @@ class ChatService:
         conversations: ConversationStore,
         open_mcp: McpOpener,
         llm_factory: Callable[[], LlmProvider],
+        audit: AuditLog,
+        topic_filter: TopicFilter,
     ) -> None:
         self._settings = settings
         self._auth = auth
@@ -95,6 +109,9 @@ class ChatService:
         self._open_mcp = open_mcp
         self._llm_factory = llm_factory
         self._llm: LlmProvider | None = None
+        self._audit = audit
+        self._topic = topic_filter
+        self._limiter = RateLimiter(settings.guardrails.limits.requests_per_minute_per_user)
         self._harness_prompt = load_harness_prompt(settings.guardrails.system_prompt_path)
         self._active: dict[tuple[str, str], _ActiveTurn] = {}
 
@@ -164,6 +181,8 @@ class ChatService:
         try:
             history = [m.message for m in self.conversations.messages(sub, conversation.id)]
             await emit("turn", {"conversation_id": conversation.id})
+            if await self._guard(session, conversation, text, emit):
+                return
 
             async def token() -> str:
                 return await self._auth.fresh_access_token(session.id_hash)
@@ -195,11 +214,23 @@ class ChatService:
                         system=f"{frozen['instructions']}\n\n{self._harness_prompt}".strip(),
                         history=history,
                         user_text=text,
-                        tools=thaw_tools(frozen),
+                        # The server's list is frozen per conversation; what this
+                        # person may use of it is decided per turn, so a role
+                        # change (new token) applies at once.
+                        tools=filter_tools(thaw_tools(frozen), session.roles, self._settings.guardrails.roles),
                         limits=AgentLimits(limits.max_tool_rounds, limits.max_tool_result_chars),
                         confirm=confirm,
                         emit=emit,
                         recorder=recorder,
+                        audit=lambda call, outcome, ms: self._audit.tool_call(
+                            sub=sub,
+                            siebel_login=session.siebel_login,
+                            conversation_id=conversation.id,
+                            tool=call.name,
+                            arguments=call.arguments,
+                            outcome=outcome,
+                            duration_ms=ms,
+                        ),
                     )
             except McpUnavailableError as exc:
                 # Connecting or listing tools failed before the loop started.
@@ -222,6 +253,34 @@ class ChatService:
             self._persist(sub, conversation, text, recorder)
             self._active.pop((sub, conversation.id), None)
             await queue.put(None)
+
+    async def _guard(self, session: SessionContext, conversation: ConversationRecord, text: str, emit: Any) -> bool:
+        """The checks in front of the model: rate limit, role, topic. True when
+        the request was stopped (an error event was sent, an audit row written,
+        nothing stored in the conversation)."""
+
+        async def stop(code: str, outcome: str, detail: str = "") -> bool:
+            self._audit.guardrail(
+                sub=session.sub,
+                siebel_login=session.siebel_login,
+                conversation_id=conversation.id,
+                name=code,
+                outcome=outcome,
+                detail=detail,
+            )
+            await emit("error", {"code": code, "message": GUARD_MESSAGES[code]})
+            return True
+
+        if not self._limiter.allow(session.sub):
+            return await stop("rate_limited", "limited")
+        if not known_roles(session.roles, self._settings.guardrails.roles):
+            return await stop("no_role", "no_role", ",".join(session.roles))
+        decision = await self._topic.check(text)
+        if decision == "block":
+            return await stop("topic_blocked", "blocked", " ".join(text.split()))
+        if decision == "unavailable":
+            return await stop("topic_unavailable", "unavailable")
+        return False
 
     def _provider(self) -> LlmProvider:
         if self._llm is None:

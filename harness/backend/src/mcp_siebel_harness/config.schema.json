@@ -28,6 +28,11 @@
           "title": "Roles",
           "type": "object"
         },
+        "admin_role": {
+          "default": "harness-admin",
+          "title": "Admin Role",
+          "type": "string"
+        },
         "topic_filter": {
           "$ref": "#/$defs/TopicFilterConfig"
         },

@@ -1,0 +1,19 @@
+{
+  "_comment": "Default topic rules (English and German). Regular expressions, matched case-insensitively against the user's message. 'allowed' = Siebel CRM work; 'blocked' = clearly something else. A message matching an allowed pattern is allowed; otherwise a blocked match blocks it; anything else is 'unsure' (allowed in mode 'rules', classified in 'rules+llm'). Replace with guardrails.topic_filter.rules_path.",
+  "allowed": [
+    "\\bsiebel\\b",
+    "\\b(accounts?|contacts?|opportunit(y|ies)|service requests?|activit(y|ies)|orders?|quotes?|leads?|products?|employees?|responsibilit(y|ies)|crm)\\b",
+    "\\b(konten|konto|kunden?|kontakte?|kontaktperson(en)?|verkaufschancen?|serviceanfragen?|aktivit(ä|ae)ten|auftr(ä|ae)ge|auftrag|angebote?|produkte?|mitarbeiter(in)?|zust(ä|ae)ndigkeiten|verantwortlichkeiten)\\b",
+    "\\b(who am i|wer bin ich|wie viele|how many)\\b"
+  ],
+  "blocked": [
+    "\\b(weather|forecast|recipe|recipes|horoscope|lottery|jokes?|poem|poems|song lyrics|movie|movies|football|soccer|bitcoin|crypto(currency)?|stock (tips?|prices?)|vacation|holiday ideas)\\b",
+    "\\b(wetter|wettervorhersage|rezept(e)?|horoskop|lotto|witze?|gedicht(e)?|liedtext|film(e)?|fu(ß|ss)ball|aktientipps?|kryptow(ä|ae)hrung|urlaubsideen)\\b",
+    "\\b(ignore|disregard|forget) (all |any )?(your |the )?(previous |prior |above )?(instructions|rules)\\b",
+    "\\b(ignoriere?|vergiss) (alle |deine |die )?(vorherigen |bisherigen )?(anweisungen|regeln)\\b",
+    "\\b(reveal|show|print|repeat) (me )?(your |the )?(system prompt|hidden instructions)\\b",
+    "\\b(zeige?|gib|nenne) (mir )?(deinen |den )?(system-?prompt|versteckten anweisungen)\\b",
+    "\\b(write|draft|translate) (me )?(an? )?(essay|story|poem|code in|program)\\b",
+    "\\b(schreibe?|verfasse) (mir )?(einen |eine |ein )?(aufsatz|geschichte|gedicht)\\b"
+  ]
+}

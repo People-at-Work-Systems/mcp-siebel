@@ -33,6 +33,9 @@ log = logging.getLogger("mcp_siebel_harness.agent")
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
 Confirm = Callable[[ToolCall, ToolInfo], Awaitable[bool]]
+# Audit hook: (call, outcome, duration_ms). Outcomes: ok, error, declined
+# (the user said no), refused (not on the offered list).
+ToolAudit = Callable[[ToolCall, str, int | None], None]
 
 DECLINED = "The user declined to run this tool. Do not retry it; tell the user what you could not do."
 NOT_AVAILABLE = "This tool is not available in this conversation."
@@ -76,6 +79,7 @@ async def run_turn(
     confirm: Confirm,
     emit: Emit,
     recorder: TurnRecorder,
+    audit: ToolAudit | None = None,
 ) -> None:
     """Run one turn. Progress goes to ``emit``; results to ``recorder``.
     Provider and MCP failures are reported (``error`` event, an assistant note
@@ -113,7 +117,7 @@ async def run_turn(
 
             round_messages = [StoredMessage(assistant)]
             for call in calls:
-                round_messages.append(await _run_tool(call, by_name, backend, limits, confirm, emit))
+                round_messages.append(await _run_tool(call, by_name, backend, limits, confirm, emit, audit))
             # The round is complete: record it and let the model see the results.
             recorder.committed.extend(round_messages)
             messages.extend(m.message for m in round_messages)
@@ -135,7 +139,12 @@ async def _run_tool(
     limits: AgentLimits,
     confirm: Confirm,
     emit: Emit,
+    audit: ToolAudit | None = None,
 ) -> StoredMessage:
+    def audited(outcome: str, duration_ms: int | None = None) -> None:
+        if audit is not None:
+            audit(call, outcome, duration_ms)
+
     tool = by_name.get(call.name)
     await emit(
         "tool_call",
@@ -167,18 +176,25 @@ async def _run_tool(
     # A tool the model was never offered (or that is not on the frozen list)
     # is refused even though the model asked for it.
     if tool is None:
+        audited("refused")
         return await reported(result(NOT_AVAILABLE, True, refused=True))
 
     if not tool.read_only:
         await emit("confirmation_required", {"id": call.id, "name": call.name, "arguments": call.arguments})
         if not await confirm(call, tool):
+            audited("declined")
             return await reported(result(DECLINED, True, confirmation="denied"))
 
     started = time.monotonic()
-    output = await backend.call_tool(call.name, call.arguments)
+    try:
+        output = await backend.call_tool(call.name, call.arguments)
+    except McpUnavailableError:
+        audited("error", int((time.monotonic() - started) * 1000))
+        raise
     duration_ms = int((time.monotonic() - started) * 1000)
     content, truncated = truncate(output.text, limits.max_tool_result_chars)
     meta: dict[str, Any] = {"duration_ms": duration_ms, "truncated": truncated}
     if not tool.read_only:
         meta["confirmation"] = "approved"
+    audited("error" if output.is_error else "ok", duration_ms)
     return await reported(result(content, output.is_error, **meta))

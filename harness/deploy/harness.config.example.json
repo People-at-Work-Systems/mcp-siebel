@@ -28,6 +28,7 @@
       "siebel-writer": { "allow": ["read_only", "write"], "deny": [] },
       "harness-admin": { "allow": ["read_only"], "deny": [] }
     },
+    "admin_role": "harness-admin",
     "topic_filter": {
       "mode": "rules",
       "rules_path": "",

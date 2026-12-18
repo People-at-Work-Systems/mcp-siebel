@@ -109,6 +109,8 @@ def mcp() -> FakeMcp:
 
 def make_client(settings: HarnessSettings, idp: FakeIdP, mcp: FakeMcp, llm: ScriptedLlm) -> TestClient:
     configured = settings.model_copy(update={"llm": LlmConfig(base_url="https://llm.test/v1", model="m")})
+    # These tests exercise the loop with a write tool on offer: sign in as a writer.
+    idp.user["roles"] = ["siebel-writer"]
     app = create_app(configured, idp_transport=idp.transport(), llm_transport=llm.transport(), open_mcp=mcp.opener)
     return TestClient(app, base_url=BASE, follow_redirects=False)
 

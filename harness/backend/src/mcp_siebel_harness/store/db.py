@@ -74,6 +74,25 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX messages_conversation ON messages (conversation_id, id);
     """,
+    # 3 — audit log (WP6): one row per tool call and per guardrail decision.
+    # `summary` holds a redacted, truncated argument summary — never a token,
+    # a password or a full result. `sub`/`siebel_login` identify the person.
+    """
+    CREATE TABLE audit (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts              INTEGER NOT NULL,
+        kind            TEXT NOT NULL,      -- 'tool' | 'guardrail'
+        sub             TEXT NOT NULL,
+        siebel_login    TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        name            TEXT NOT NULL,      -- tool name, or the guardrail that decided
+        outcome         TEXT NOT NULL,      -- ok | error | declined | refused | blocked | limited | no_role
+        summary         TEXT NOT NULL,
+        duration_ms     INTEGER
+    );
+    CREATE INDEX audit_ts ON audit (ts);
+    CREATE INDEX audit_sub ON audit (sub, ts);
+    """,
 ]
 
 

@@ -52,6 +52,7 @@ def test_callback_creates_session_with_safe_cookie(client: TestClient, idp: Fake
         "username": "cable",
         "siebel_login": "CABLE",
         "roles": ["siebel-reader"],
+        "admin": False,
         "default_language": "en",
     }
     assert me.headers["cache-control"] == "no-store"

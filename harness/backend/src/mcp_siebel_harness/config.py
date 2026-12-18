@@ -205,6 +205,9 @@ class GuardrailsConfig(BaseModel):
     # default in prompts/.
     system_prompt_path: str = ""
     roles: dict[str, RolePolicy] = Field(default_factory=_default_roles)
+    # The role that may open the audit view (/api/admin/audit). Not a tool
+    # policy: it grants no Siebel access.
+    admin_role: str = "harness-admin"
     topic_filter: TopicFilterConfig = Field(default_factory=TopicFilterConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
 
