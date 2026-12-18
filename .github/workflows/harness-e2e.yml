@@ -35,10 +35,12 @@ jobs:
   e2e:
     runs-on: [self-hosted, linux, docker, mcp-siebel-e2e]
     timeout-minutes: 45
-    env:
-      # Throwaway CA for this job only (mkcert's CAROOT), never the runner user's own.
-      CAROOT: ${{ runner.temp }}/mkcert-caroot
     steps:
+      # Throwaway CA for this job only (mkcert's CAROOT), never the runner
+      # user's own. Set here, not in a job-level `env`: the `runner` context
+      # is not available there.
+      - name: Throwaway CA location
+        run: echo "CAROOT=${RUNNER_TEMP}/mkcert-caroot" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
