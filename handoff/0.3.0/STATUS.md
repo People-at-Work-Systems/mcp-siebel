@@ -14,7 +14,7 @@ part).
 | WP3 | BFF authentication and session store | done | `2d81bcc`, `chore(handoff): WP3 handoff` | 2026-12-18 | `WP3-handoff.md` |
 | WP4 | MCP client, LLM providers, agent loop, streaming API, conversation storage | done (real-provider run pending maintainer OK — see handoff) | `f54cfdf`, `c78c741`, `chore(handoff): WP4 handoff` | 2026-12-18 | `WP4-handoff.md` |
 | WP5 | Chat UI: streaming, Markdown tables, tool cards, confirmation dialog, conversation list, EN/DE | done | `44c86d9`, `chore(handoff): WP5 handoff` | 2026-12-18 | `WP5-handoff.md` |
-| WP6 | Guardrails: prompt, role policy, topic filter, limits, audit log + admin view | open | | | |
+| WP6 | Guardrails: prompt, role policy, topic filter, limits, audit log + admin view | done | `82e50d6`, `23c1638`, `chore(handoff): WP6 handoff` | 2026-12-18 | `WP6-handoff.md` |
 | WP7 | Customer IdP: `customer-idp` profile, `docs/keycloak-integration.md` completed, `docs/harness/deploy-poc.md` | open | | | |
 | WP8 | Evaluation tooling ported; E2E workflow and runner doc | open | | | |
 | WP9 | Docs and release prep; final report | open | | | |
