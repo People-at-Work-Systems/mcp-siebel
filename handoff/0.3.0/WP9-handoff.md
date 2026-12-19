@@ -86,7 +86,7 @@ See `docs/harness/deploy-local.md`. In short: `brew install mkcert; mkcert -inst
 - [ ] Review the branch (153+ files; `git diff main --stat`); the plan's rule that nothing is pushed without approval still holds.
 - [ ] Optionally run the real-model suites and store the reports; run `tool_smoke --target siebel` against a real Siebel when available.
 - [ ] Set up the runner per `docs/harness/ci-runner.md`, push the branch, confirm GitHub CI is green: `ci.yml`, `harness.yml` (backend, frontend, UI tests) **and `harness-e2e.yml`** (first run likely needs fixes on the VM — see ci-runner.md).
-- [ ] Confirm the version: `pyproject.toml` is 0.3.0 (the harness backend and frontend are 0.3.0); the CHANGELOG entry reads "unreleased"; set the date when the maintainer declares the release.
+- [ ] Confirm the version: `pyproject.toml` is 0.3.0 (the harness backend and frontend are 0.3.0); the CHANGELOG entry is dated 2026-12-19 (the maintainer declared the release that day).
 - [ ] Re-read `CHANGELOG.md` 0.3.0 "Known limits" — it must still be true at release time.
 - [ ] Docs links: `README.md`, `ROADMAP.md`, `docs/harness/*`, `docs/deployment-edge.md`, `docs/keycloak-integration.md` (a link check was clean in this session).
 - [ ] Merge to `main`, tag `v0.3.0`, push — maintainer's action only. The release workflow cuts a GitHub Release on a `v*` tag; PyPI publishing is deferred to 0.4.0 per the roadmap.
