@@ -212,8 +212,8 @@ you tested (no compatibility promise for untested clients).
 
 > **Personal sign-in note.** Compatibility of a given MCP client with the
 > Streamable HTTP + OAuth (authorization code + PKCE) flow is a per-client
-> property. The local edge sandbox (`dev/edge-sandbox/`) exercises the whole
-> path with `mcp-remote` before any production client is pointed at it.
+> property. The harness stack of release 0.3.0 (`harness/deploy/`) exercises
+> the whole path before any production client is pointed at it.
 
 ### Claude Desktop (via `mcp-remote` bridge)
 

@@ -1,0 +1,56 @@
+name: harness
+
+# Harness checks (release 0.3.0 — PLAN.md section 12.2). Path-filtered so
+# server-only changes do not run harness jobs (and ci.yml keeps checking the
+# server unchanged). The e2e job on the self-hosted runner is added in WP8;
+# the "ui" Playwright project (fake BFF, no Docker) runs in the frontend job.
+
+on:
+  push:
+    paths:
+      - "harness/**"
+      - "Makefile"
+      - ".github/workflows/harness.yml"
+  pull_request:
+    paths:
+      - "harness/**"
+      - "Makefile"
+      - ".github/workflows/harness.yml"
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: harness/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --extra dev
+      - run: uv run python -m pytest -q
+      - run: uv run ruff check src tests dev
+      - run: uv run ruff check --config pyproject.toml --extend-ignore E501 ../eval
+      - run: uv run mypy src
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: harness/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: harness/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check:i18n
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui

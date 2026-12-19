@@ -1,0 +1,59 @@
+{
+  "_comment": "mcp-siebel harness configuration for the local example stack (see PLAN.md sections 8.2 and 9). Secrets come from environment variables: HARNESS_OAUTH_CLIENT_SECRET (the 'harness' Keycloak client), HARNESS_LLM_API_KEY, HARNESS_ENCRYPTION_KEY (Fernet key for stored tokens). Environment overrides use the HARNESS_ prefix with __ between section and key (e.g. HARNESS_LLM__MODEL).",
+  "public_base_url": "https://chat.localhost",
+  "oidc": {
+    "issuer": "https://auth.localhost/realms/siebel-example",
+    "client_id": "harness",
+    "client_secret_env": "HARNESS_OAUTH_CLIENT_SECRET",
+    "scopes": ["openid", "profile", "mcp:siebel"],
+    "role_claim": "realm_access.roles",
+    "login_claim": "siebel_user"
+  },
+  "mcp": {
+    "url": "https://mcp.localhost/mcp",
+    "ca_bundle": ""
+  },
+  "llm": {
+    "provider": "openai_compat",
+    "base_url": "http://llm-mock:8080/v1",
+    "model": "mock-model",
+    "api_key_env": "HARNESS_LLM_API_KEY",
+    "max_tokens": 4096,
+    "temperature": 0.2
+  },
+  "guardrails": {
+    "system_prompt_path": "",
+    "roles": {
+      "siebel-reader": { "allow": ["read_only"], "deny": [] },
+      "siebel-writer": { "allow": ["read_only", "write"], "deny": [] },
+      "harness-admin": { "allow": ["read_only"], "deny": [] }
+    },
+    "admin_role": "harness-admin",
+    "topic_filter": {
+      "mode": "rules",
+      "rules_path": "",
+      "classifier_model": ""
+    },
+    "limits": {
+      "max_tool_rounds": 15,
+      "requests_per_minute_per_user": 20,
+      "max_message_chars": 8000,
+      "max_tool_result_chars": 20000
+    }
+  },
+  "audit": {
+    "retention_days": 90
+  },
+  "storage": {
+    "sqlite_path": "/data/harness.db",
+    "encryption_key_env": "HARNESS_ENCRYPTION_KEY"
+  },
+  "session": {
+    "idle_timeout_minutes": 60,
+    "absolute_timeout_hours": 12
+  },
+  "ui": {
+    "default_language": "en",
+    "static_dir": "/app/ui"
+  }
+}

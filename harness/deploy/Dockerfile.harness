@@ -1,0 +1,24 @@
+# The harness container (PLAN.md sections 8.1 and 15): the Next.js UI is built
+# to a static export in a Node stage, then served by the FastAPI backend (the
+# BFF) on the same origin. Build context: the harness/ directory.
+#   docker build -f deploy/Dockerfile.harness .   (run from harness/)
+FROM node:22-slim AS ui
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+COPY backend/ /package
+RUN pip install --no-cache-dir /package
+COPY --from=ui /ui/out /app/ui
+# Unprivileged user; /data holds the SQLite file (a named volume in compose).
+RUN useradd --system --uid 10001 --home-dir /app harness \
+    && mkdir /data && chown harness /data
+USER harness
+EXPOSE 8300
+# HARNESS_CONFIG, the OIDC client secret and the encryption key come from the
+# compose service; SSL_CERT_FILE points at the stack's mkcert root CA.
+CMD ["mcp-siebel-harness"]

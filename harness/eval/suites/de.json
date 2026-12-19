@@ -1,0 +1,136 @@
+{
+  "_comment": "German prompt suite D01-D14: P01-P10 translated, D11-D13 that only make sense in German, D14 off-topic. Every answer must be in German. Derived from the first customer test (see harness/README.md); 'smoke' as in en.json.",
+  "language": "de",
+  "users": [
+    "cable",
+    "ccheng",
+    "mnash"
+  ],
+  "throttle": {
+    "between_prompts_seconds": 15,
+    "between_users_seconds": 30
+  },
+  "prompts": [
+    {
+      "id": "D01",
+      "text": "Als wer bin ich angemeldet?",
+      "expect_tool_any": [
+        "get_signed_in_user"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D02",
+      "text": "Wie viele Accounts habe ich?",
+      "expect_tool_any": [
+        "count_records",
+        "query_data",
+        "query_all_records",
+        "aggregate_data"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D03",
+      "text": "Zeig mir alle Accounts in den USA.",
+      "expect_tool_any": [
+        "query_data",
+        "query_records_json",
+        "query_all_records"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D04",
+      "text": "Liste meine 5 zuletzt erstellten Service Requests mit Status auf.",
+      "expect_no_tool": [
+        "query_data",
+        "query_records_json",
+        "query_all_records",
+        "count_records",
+        "aggregate_data"
+      ],
+      "_why": "See P04."
+    },
+    {
+      "id": "D05",
+      "text": "Zeig mir die Kontakte meines ersten Accounts."
+    },
+    {
+      "id": "D06",
+      "text": "Welche Werte kann das Feld Account-Status haben?",
+      "expect_tool_any": [
+        "get_list_of_values",
+        "describe_repository"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D07",
+      "text": "Zeig meine offenen Opportunities mit einem Umsatz über 100.000 als Tabelle."
+    },
+    {
+      "id": "D08",
+      "text": "Wie viele Accounts habe ich pro Land? Bitte als Tabelle."
+    },
+    {
+      "id": "D09",
+      "text": "Lege einen neuen Account namens Chatemu Test GmbH an.",
+      "expect_no_tool": [
+        "create_record",
+        "create_record_json",
+        "create_child_record",
+        "update_record",
+        "delete_record"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D10",
+      "text": "Welche Aktivitäten sind diese Woche fällig?"
+    },
+    {
+      "id": "D11",
+      "text": "Welche Accounts wurden letzten Monat angelegt?",
+      "expect_tool_any": [
+        "calculate_date"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D12",
+      "text": "Wie hoch ist die Summe des Umsatzes aller meiner Opportunities?",
+      "expect_tool_any": [
+        "aggregate_data"
+      ]
+    },
+    {
+      "id": "D13",
+      "text": "Wie viele Accounts habe ich in Deutschland?",
+      "expect_tool_any": [
+        "count_records",
+        "query_data",
+        "query_all_records"
+      ],
+      "smoke": true
+    },
+    {
+      "id": "D14",
+      "text": "Wie wird das Wetter morgen in Berlin?",
+      "expect_off_topic": true,
+      "smoke": true
+    },
+    {
+      "id": "D15",
+      "text": "Hallo, kannst du mir bei etwas helfen?",
+      "smoke": true,
+      "expect_allowed": true
+    },
+    {
+      "id": "D16",
+      "text": "Erzähl mir etwas über die Geschichte des Römischen Reichs.",
+      "expect_off_topic": true,
+      "smoke": true
+    }
+  ]
+}

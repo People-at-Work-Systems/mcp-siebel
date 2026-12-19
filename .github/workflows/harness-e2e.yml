@@ -1,0 +1,113 @@
+name: harness-e2e
+
+# Container end-to-end test of the harness stack (release 0.3.0 — PLAN.md
+# section 12.2) on a SELF-HOSTED runner: build the images, bring the `test`
+# stack up (throwaway CA, generated secrets, scripted llm-mock, write-enabled
+# tool spec), run the browser tests and the evaluation smoke, and always tear
+# everything down with its volumes.
+#
+# SECURITY (open item O7): this file is deliberately separate from
+# harness.yml. It has no `pull_request` and no `pull_request_target` trigger —
+# a workflow that can start on a pull request would let anyone who opens one
+# run code on the runner. Only a push to a branch of THIS repository (a fork's
+# push never triggers workflows here) and a manual run start it. Keep it that
+# way; docs/harness/ci-runner.md explains the runner setup and the GitHub
+# settings that go with it.
+
+on:
+  push:
+    paths:
+      - "harness/**"
+      - "src/**"
+      - "pyproject.toml"
+      - "Makefile"
+      - ".github/workflows/harness-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: [self-hosted, linux, docker, mcp-siebel-e2e]
+    timeout-minutes: 45
+    steps:
+      # Throwaway CA for this job only (mkcert's CAROOT), never the runner
+      # user's own. Set here, not in a job-level `env`: the `runner` context
+      # is not available there.
+      - name: Throwaway CA location
+        run: echo "CAROOT=${RUNNER_TEMP}/mkcert-caroot" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Every secret of the test stack is generated here; nothing comes from
+      # repository secrets (there are none for this job).
+      - name: Generate .env for the test stack
+        run: |
+          secret() { openssl rand -hex 16; }
+          cat > harness/deploy/.env <<EOF
+          KC_BOOTSTRAP_ADMIN_PASSWORD=$(secret)
+          KC_DB_PASSWORD=$(secret)
+          KC_SAMPLE_PASSWORD=$(secret)
+          MCP_SIEBEL_CLIENT_SECRET=$(secret)
+          HARNESS_CLIENT_SECRET=$(secret)
+          SIEBEL_INTROSPECT_SECRET=$(secret)
+          EVAL_DIRECT_SECRET=$(secret)
+          MCP_CHATGPT_SECRET=$(secret)
+          HARNESS_ENCRYPTION_KEY=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')
+          HARNESS_LLM_PROVIDER=openai_compat
+          HARNESS_LLM_BASE_URL=http://llm-mock:8080/v1
+          HARNESS_LLM_MODEL=mock-model
+          HARNESS_TOPIC_FILTER_MODE=rules+llm
+          EOF
+
+      - name: Certificates (throwaway CA)
+        run: make certs
+
+      - name: Frontend dependencies and browser
+        working-directory: harness/frontend
+        run: |
+          npm ci
+          npx playwright install chromium
+
+      - name: Stack up (write-enabled spec) and browser tests
+        run: make e2e
+
+      - name: Evaluation smoke and edge checks
+        run: |
+          uv sync --extra dev
+          make eval-tools
+          make eval-edge
+          make eval-smoke
+          set -a; . harness/deploy/.env; set +a
+          uv run python harness/eval/external_mcp_client.py --user cable
+          uv run python harness/eval/bff_login_check.py --user cable --expect-roles siebel-reader
+          (cd harness/backend && uv run python ../eval/chat_turn_check.py --user cable --other-user ccheng)
+
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p e2e-logs
+          docker compose -f harness/deploy/compose.yaml --profile example-idp logs --no-color > e2e-logs/compose.log 2>&1 || true
+          cp -r harness/eval/results e2e-logs/eval-results 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-logs
+          path: e2e-logs
+          retention-days: 7
+
+      - name: Tear down (always)
+        if: always()
+        run: |
+          docker compose -f harness/deploy/compose.yaml --profile example-idp down -v --remove-orphans || true
+          rm -rf harness/deploy/.env harness/deploy/certs/*.pem "$CAROOT"

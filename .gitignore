@@ -11,3 +11,13 @@ venv/
 .ruff_cache/
 .env
 uv.lock
+
+# harness deploy artifacts (WP2: mkcert output, local state) — the certs
+# scripts under harness/deploy/certs/scripts/ stay tracked
+harness/deploy/certs/*.pem
+
+# Generated E2E tool spec (harness/deploy/mcp-siebel/make_e2e_spec.py)
+harness/deploy/mcp-siebel/specs/*.json
+
+# evaluation reports (harness/eval/run_suite.py, tool_smoke.py)
+harness/eval/results/

@@ -1,0 +1,282 @@
+# Harness container stack (release 0.3.0 — PLAN.md sections 6.1 and 9).
+#
+# Services: traefik, keycloak + its Postgres, keycloak-setup (WP2a); mcp-siebel,
+# siebel-mock (WP2b); harness (WP3); llm-mock (WP4).
+#
+# Profiles:
+#   example-idp  the example Keycloak and its Postgres (active for the local
+#                default stack; NOT active with the `customer-idp` profile,
+#                which uses the customer's IdP from .env instead)
+#   (later: real-siebel, customer-idp, poc, test — see PLAN.md section 9)
+#
+# Run from the repository root: `make certs && make up` / `make down`.
+# The compose project directory is this file's directory, so `docker compose`
+# reads its .env from harness/deploy/.env (copy .env.example). Secrets live
+# only there — never in the repository.
+
+name: mcp-siebel-harness
+
+networks:
+  # One internal network; Traefik carries the public hostnames as network
+  # aliases so https://auth.localhost etc. resolve to Traefik *inside* the
+  # stack too — the OIDC issuer URL is identical for browsers and containers,
+  # with the same certificate (PLAN.md section 6.1).
+  stack:
+    name: mcp-siebel-harness
+
+# What every service that talks to the IdP waits for. Exactly one of the two
+# exists in any run: the example Keycloak (profile example-idp) or the
+# one-shot discovery check (profile customer-idp). `required: false` makes
+# compose ignore the one whose profile is not active.
+x-idp-ready: &idp-ready
+  keycloak:
+    condition: service_healthy
+    required: false
+  idp-check:
+    condition: service_completed_successfully
+    required: false
+
+services:
+  traefik:
+    image: traefik:v3.8.3
+    restart: unless-stopped
+    command:
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-ops@example.com}
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./certs:/certs:ro
+      - traefik-letsencrypt:/letsencrypt
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      stack:
+        aliases:
+          - chat.localhost
+          - auth.localhost
+          - mcp.localhost
+          - siebel.localhost
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak-db:
+    image: postgres:18.7
+    profiles: ["example-idp"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KC_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KC_DB_USER:-keycloak}
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?KC_DB_PASSWORD must be set in .env}
+    volumes:
+      # PG 18+ layout: mount the base directory; the image picks the data
+      # subdirectory (see docker-library/postgres#37).
+      - keycloak-db:/var/lib/postgresql
+    networks: ["stack"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KC_DB_USER:-keycloak} -d ${KC_DB_NAME:-keycloak}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  keycloak:
+    # Pinned by exact tag (never `latest`); 26.2+ ships Standard Token
+    # Exchange v2 enabled by default at the server level (PLAN.md section 2).
+    image: quay.io/keycloak/keycloak:26.8.3
+    profiles: ["example-idp"]
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?KC_BOOTSTRAP_ADMIN_PASSWORD must be set in .env}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/${KC_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KC_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?KC_DB_PASSWORD must be set in .env}
+      # Canonical hostname: identical for browsers and containers (Traefik
+      # carries the alias), TLS terminates at Traefik.
+      KC_HOSTNAME: https://auth.localhost
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      # Only the example realm is imported; the other files in ./keycloak
+      # (the customer partial import, the setup script) are not realm imports.
+      - ./keycloak/realm-example.json:/opt/keycloak/data/import/realm-example.json:ro
+      - ./certs/rootCA.pem:/certs/rootCA.pem:ro
+    networks: ["stack"]
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      # KC 26 serves health on the management port (9000). The image has no
+      # curl — probe with bash's /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  mcp-siebel:
+    # The MCP server in the stack (oauth2 mode; build file under
+    # harness/deploy/mcp-siebel/ is the one server-side change PLAN.md
+    # section 10 allows). Not published — Traefik routes only /mcp and the
+    # RFC 9728 metadata to it.
+    build:
+      context: ../..
+      dockerfile: harness/deploy/mcp-siebel/Dockerfile
+    restart: unless-stopped
+    environment:
+      SIEBEL_CONFIG: /tmp/config.json
+      # Values for the rendered config template (defaults = example Keycloak).
+      IDP_ISSUER: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}
+      IDP_MCP_CLIENT_ID: ${IDP_MCP_CLIENT_ID:-mcp-siebel}
+      IDP_SIEBEL_AUDIENCE: ${IDP_SIEBEL_AUDIENCE:-siebel-rest}
+      IDP_LOGIN_CLAIM: ${IDP_LOGIN_CLAIM:-siebel_user}
+      MCP_AUDIENCE: ${MCP_AUDIENCE:-https://mcp.localhost/mcp}
+      MCP_REQUIRED_SCOPE: ${MCP_REQUIRED_SCOPE:-mcp:siebel}
+      MCP_ENVIRONMENT: ${MCP_ENVIRONMENT:-dev}
+      # Not named SIEBEL_BASE_URL on purpose: the server reads that one itself and an empty value would override the file.
+      SIEBEL_REST_URL: ${SIEBEL_BASE_URL:-}
+      # Empty = the bundled tool spec (write tools disabled). `make e2e` sets
+      # it to the generated spec that enables one write tool (create_record)
+      # so the confirmation flow can be exercised; see mcp-siebel/make_e2e_spec.py.
+      SIEBEL_TOOLS_SPEC_PATH: ${MCP_TOOLS_SPEC:-}
+      SIEBEL_OAUTH_CLIENT_SECRET: ${MCP_SIEBEL_CLIENT_SECRET:?MCP_SIEBEL_CLIENT_SECRET must be set in .env}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    # The auth section has no environment overrides, so the config is a
+    # template rendered at start (render_config.py) — see config.template.json.
+    command:
+      - sh
+      - -c
+      - python /config/render_config.py /config/config.template.json /tmp/config.json && exec mcp-siebel-http
+    volumes:
+      - ./mcp-siebel/config.template.json:/config/config.template.json:ro
+      - ./mcp-siebel/render_config.py:/config/render_config.py:ro
+      - ./mcp-siebel/specs:/specs:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
+    networks: ["stack"]
+    depends_on: *idp-ready
+
+  siebel-mock:
+    # The Siebel 26.x REST mock: introspects every bearer token at Keycloak
+    # (siebel-introspect) and serves per-user data. Reachable only on the
+    # internal entrypoint (https://siebel.localhost:8444), never from the host.
+    build:
+      context: ./siebel-mock
+    restart: unless-stopped
+    environment:
+      INTROSPECTION_URL: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}/protocol/openid-connect/token/introspect
+      INTROSPECT_CLIENT_ID: ${IDP_INTROSPECT_CLIENT_ID:-siebel-introspect}
+      INTROSPECT_CLIENT_SECRET: ${SIEBEL_INTROSPECT_SECRET:?SIEBEL_INTROSPECT_SECRET must be set in .env}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
+    networks: ["stack"]
+    depends_on: *idp-ready
+
+  harness:
+    # The BFF + the static chat UI on chat.localhost (WP3: sign-in, sessions).
+    # Tokens stay in the encrypted SQLite volume; the browser only holds an
+    # HttpOnly session cookie. It reaches Keycloak through Traefik's alias
+    # (https://auth.localhost) with the mkcert root CA mounted.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.harness
+    restart: unless-stopped
+    environment:
+      HARNESS_CONFIG: /config/harness.config.json
+      HARNESS_PUBLIC_BASE_URL: ${HARNESS_PUBLIC_BASE_URL:-https://chat.localhost}
+      # Topic filter: rules (default) | rules+llm (unsure messages go to a classification call) | off.
+      HARNESS_GUARDRAILS__TOPIC_FILTER__MODE: ${HARNESS_TOPIC_FILTER_MODE:-rules}
+      # The IdP side (defaults = example Keycloak; a customer IdP via .env).
+      HARNESS_OIDC__ISSUER: ${IDP_ISSUER:-https://auth.localhost/realms/siebel-example}
+      HARNESS_OIDC__CLIENT_ID: ${IDP_HARNESS_CLIENT_ID:-harness}
+      HARNESS_OIDC__LOGIN_CLAIM: ${IDP_LOGIN_CLAIM:-siebel_user}
+      HARNESS_OIDC__ROLE_CLAIM: ${IDP_ROLE_CLAIM:-realm_access.roles}
+      HARNESS_OAUTH_CLIENT_SECRET: ${HARNESS_CLIENT_SECRET:?HARNESS_CLIENT_SECRET must be set in .env}
+      HARNESS_ENCRYPTION_KEY: ${HARNESS_ENCRYPTION_KEY:?HARNESS_ENCRYPTION_KEY must be set in .env (a Fernet key, see .env.example)}
+      # The model provider: the scripted llm-mock unless .env says otherwise
+      # (HARNESS_LLM_PROVIDER / _BASE_URL / _MODEL / _API_KEY — see .env.example).
+      HARNESS_LLM__PROVIDER: ${HARNESS_LLM_PROVIDER:-openai_compat}
+      HARNESS_LLM__BASE_URL: ${HARNESS_LLM_BASE_URL:-http://llm-mock:8080/v1}
+      HARNESS_LLM__MODEL: ${HARNESS_LLM_MODEL:-mock-model}
+      HARNESS_LLM_API_KEY: ${HARNESS_LLM_API_KEY:-}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      # HARNESS_CONFIG_FILE: a customer copy of the example config (for example
+      # with their own role names under guardrails.roles).
+      - ${HARNESS_CONFIG_FILE:-./harness.config.example.json}:/config/harness.config.json:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
+      - harness-data:/data
+    networks: ["stack"]
+    depends_on:
+      <<: *idp-ready
+      llm-mock:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8300/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  llm-mock:
+    # A scripted OpenAI-compatible model: deterministic tool calls for the
+    # harness's checks and the evaluation smoke runs, no API key needed. Internal
+    # network only. Replaced by a real provider through .env (see harness above).
+    build:
+      context: ./llm-mock
+    restart: unless-stopped
+    networks: ["stack"]
+
+  idp-check:
+    # customer-idp: before anything starts, fetch the IdP's OIDC discovery
+    # document over TLS with the stack's CA bundle and compare its `issuer`
+    # with IDP_ISSUER. Catches a wrong URL, an untrusted certificate (add the
+    # IdP's CA to CA_BUNDLE_FILE) or a hostname the containers cannot resolve
+    # before it shows up as a confusing login error.
+    image: python:3.12-slim
+    profiles: ["customer-idp"]
+    restart: "no"
+    environment:
+      # Empty is an error in the script (the other services default to the
+      # example realm; this check must not).
+      IDP_ISSUER: ${IDP_ISSUER:-}
+      SSL_CERT_FILE: /certs/rootCA.pem
+    volumes:
+      - ./keycloak/idp_check.py:/check/idp_check.py:ro
+      - ${CA_BUNDLE_FILE:-./certs/rootCA.pem}:/certs/rootCA.pem:ro
+    command: ["python", "/check/idp_check.py"]
+    networks: ["stack"]
+
+  keycloak-setup:
+    # One-shot: after the realm import, set the client secrets and the sample
+    # user passwords from .env (they are deliberately not in realm-example.json).
+    image: quay.io/keycloak/keycloak:26.8.3
+    profiles: ["example-idp"]
+    restart: "no"
+    entrypoint: ["/bin/bash", "/setup/setup-realm.sh"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?KC_BOOTSTRAP_ADMIN_PASSWORD must be set in .env}
+      KC_SAMPLE_PASSWORD: ${KC_SAMPLE_PASSWORD:?KC_SAMPLE_PASSWORD must be set in .env}
+      MCP_SIEBEL_CLIENT_SECRET: ${MCP_SIEBEL_CLIENT_SECRET:?MCP_SIEBEL_CLIENT_SECRET must be set in .env}
+      HARNESS_CLIENT_SECRET: ${HARNESS_CLIENT_SECRET:?HARNESS_CLIENT_SECRET must be set in .env}
+      SIEBEL_INTROSPECT_SECRET: ${SIEBEL_INTROSPECT_SECRET:?SIEBEL_INTROSPECT_SECRET must be set in .env}
+      EVAL_DIRECT_SECRET: ${EVAL_DIRECT_SECRET:?EVAL_DIRECT_SECRET must be set in .env}
+      MCP_CHATGPT_SECRET: ${MCP_CHATGPT_SECRET:?MCP_CHATGPT_SECRET must be set in .env}
+    volumes:
+      - ./keycloak:/setup:ro
+    networks: ["stack"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+volumes:
+  harness-data:
+  keycloak-db:
+  traefik-letsencrypt:

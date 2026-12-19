@@ -1,0 +1,55 @@
+# WP6 handoff — Guardrails: prompt, role policy, topic filter, limits, audit log + admin view
+
+## State
+- Branch / last commit: feat/0.3.0-harness @ tip = this handoff commit
+- Commits of this WP:
+  - `82e50d6` feat(harness): WP6 — guardrails (role tool policy, topic filter, rate limit) and audit log with admin API
+  - `23c1638` feat(harness): WP6 — admin audit page, localized guardrail notices, write-enabled E2E stack
+  - `chore(handoff): WP6 handoff` (this commit)
+- Status: done (WP6 was not split)
+
+## What was built
+- `harness/backend/src/mcp_siebel_harness/guardrails/`:
+  - `policy.py` — role → tool policy. A tool is `read_only`, `destructive` (destructiveHint true) or `write` (everything else); policy entries are those class names or explicit tool names; roles combine (union of allow), **deny wins**; `write` does not include destructive tools. Unknown roles count for nothing.
+  - `topic.py` + `topic_rules.json` — topic filter: `off` / `rules` / `rules+llm`. Bundled EN/DE regex lists (allowed = Siebel CRM words, blocked = weather, recipes, jokes, "ignore previous instructions", "show your system prompt", …). An allowed match wins over a blocked match; no match = "unsure" (allowed in `rules`, sent to the classifier in `rules+llm`). The classifier sees a fixed instruction + the user's message only (no tools, history or results) and must answer `ALLOWED`/`BLOCKED`; anything else, or a failure, **holds the message back** (fail closed, code `topic_unavailable`).
+  - `limits.py` — in-memory sliding one-minute window per user (`requests_per_minute_per_user`); refused requests count too.
+- `audit.py` + migration 3 (`audit` table): `tool` rows (tool, redacted/truncated argument summary, outcome `ok|error|declined|refused`, duration) and `guardrail` rows (`rate_limited`, `no_role`, `topic_blocked`, `topic_unavailable`; detail = the blocked message, truncated to 160 chars). Secrets-looking argument keys → `[redacted]`; values ≤ 80 chars; summary ≤ 500. Retention purge at startup and at most hourly (`audit.retention_days`).
+- `chat.py`: `_guard` runs before the model — rate limit → known role → topic filter. A stopped request emits an SSE `error` event with the code and stores **nothing** in the conversation. The server's frozen tool list is filtered **per turn** with `filter_tools(session.roles, guardrails.roles)`, so a role change applies at once. `agent.py` got an audit hook (`refused` for a tool not on the offered list, `declined`, `ok`/`error`, and `error` if the MCP call itself fails).
+- `api/admin.py`: `GET /api/admin/audit?kind&user&tool&outcome&conversation&since&until&limit&offset` → `{items,total,limit,offset}`, newest first; 403 unless the session has `guardrails.admin_role` (new config key, default `harness-admin`); read-only (no write/delete route). `/api/me` now also returns `admin: bool`. Config schema regenerated; example config shows `admin_role`.
+- System prompt: unchanged from WP4 (server instructions + harness prompt, `guardrails.system_prompt_path`); a test now pins the order for a custom prompt.
+- Frontend: `src/app/admin/page.tsx` (audit table, filters, paging; shows a "only for administrators" message on 403), `components/Header.tsx` and `lib/useLanguage.ts` (shared by both pages), admin link in the header for admins, localized notices for `topic_blocked`, `topic_unavailable`, `rate_limited`, `no_role` (other codes show the backend's English message), `next.config.ts` `trailingSlash: true` (so the export contains `admin/index.html`, which the BFF's static mount serves at `/admin/`). 85 i18n keys.
+- Stack: `siebel_mock.py` accepts `PUT /data/Account/Account/{id}` (acknowledges and logs the create, does **not** store it — per-user counts stay 12/3/7); `deploy/mcp-siebel/make_e2e_spec.py` writes a copy of the bundled spec with `create_record` enabled to `deploy/mcp-siebel/specs/tool_specs.e2e.json` (git-ignored; the bundled spec is untouched); compose passes `SIEBEL_TOOLS_SPEC_PATH=${MCP_TOOLS_SPEC:-}` and mounts `./mcp-siebel/specs` at `/specs`; `make e2e-stack` regenerates it and starts harness/mock/mcp-siebel with it; `make e2e` = `e2e-stack` + the Playwright `stack` project.
+- Tests: backend 171 (43 new: `test_guardrails.py` units — policy, topic rules/modes, rate limiter, audit redaction/filters/retention; `test_guardrails_api.py` — reader not offered write + forced call refused, writer, per-turn policy on the frozen list, no role, topic blocked EN/DE, filter off, rules+llm with a scripted classifier, fail-closed, rate limit, admin 401/403/200, filters/paging, no token in the audit, custom prompt order). Two of them were mutation-checked (removing the role filter or the topic check makes tests fail). Frontend: `ui` project 15 tests (admin page, localized notices, non-admin); `stack` project 8 tests (reader never offered/confirmed, writer declines then allows, off-topic EN/DE blocked, mnash sees the audit rows incl. ccheng's `create_record` ok/declined and cable's blocked messages, cable has no link and gets the 403 page).
+
+## How to verify (must pass at the start of the next session)
+- `git status --short` clean (ignore the stray `harness/backend/.pyproject.toml.swp`); `git log --oneline -4` → this commit, `23c1638`, `82e50d6`, `a3a07af`.
+- `make test` → backend 171 passed, ruff/mypy clean, i18n ok (85 keys), `next build` ok (routes `/`, `/admin`), UI tests 15 passed.
+- `make e2e` (starts the stack from the current sources **with the write-enabled spec**, then Playwright) → **8 passed**. Needs `make certs` done and `harness/deploy/.env` as before; Chromium: `cd harness/frontend && npx playwright install chromium` once.
+- The WP3/WP4 checks still pass (from `harness/backend` with `.env` exported): `eval/chat_turn_check.py --user cable --other-user ccheng`, `eval/bff_login_check.py --user cable --expect-roles siebel-reader`, `eval/external_mcp_client.py --user cable`.
+- Afterwards `make up` recreates mcp-siebel with the bundled (read-only) spec; the guardrail `stack` tests need `make e2e`, not a plain `make up`.
+
+## Deviations from PLAN.md
+- None against section 13's WP6 row. Choices the plan left open are in DECISIONS.md (fail-closed classifier, guardrail stops not stored, per-turn policy, `admin_role` key, generated E2E spec) — recorded (yes).
+
+## Known issues and open points
+- **`rules+llm` is covered by backend tests (scripted classifier) but not in the stack:** llm-mock does not answer the classification prompt with `ALLOWED`/`BLOCKED` (its rules match the last user message only), so in the stack such a message would end as `topic_unavailable`. PLAN.md section 14 item 4 (an ambiguous message classified with `rules+llm`) needs either an llm-mock rule for the classifier prompt or a run against a real model — WP8 (eval) is the natural place.
+- Blocked/rate-limited/no-role requests are not stored in the conversation: after a reload the user message and the notice are gone (the audit log has them). Deliberate (keeps history clean), but worth stating in the user docs.
+- The audit log keeps the **text of blocked messages** (truncated to 160 chars) — needed to see what was refused, but it is user input; mention in the privacy note of WP9. Ordinary messages and tool results are never audited.
+- The audit view does not itself audit who looked at it; the admin view has no export and no date pickers in the UI (the API has `since`/`until`).
+- The default role policy gives `harness-admin` read-only tools on its own; an admin who should also work in Siebel needs a reader/writer role as well (as `mnash` has in the example realm).
+- Per-process state (rate limiter, turn registry, refresh locks, JWKS cache) assumes one uvicorn worker — document in WP9.
+- The harness container still logs outgoing request URLs at INFO via `httpx2` (WP4 note); a session that expires mid-stream still shows the generic `mcp_unavailable` note (WP4 note); real-LLM-provider run still pending the maintainer's OK (WP4 note).
+- Real Siebel/real provider differences (tool annotations of real `bc_upsert` tools: verified in the stack that `create_record` is classed `write`, not `destructive`) — re-check with any other write tool you enable.
+- Open items O1–O7 unchanged; `customer-idp` profile `depends_on: keycloak` restructuring and the K4 introspection-switch note for the guide are still WP7.
+
+## Environment notes
+- New/changed config: `guardrails.admin_role` (default `harness-admin`); everything else (roles, topic_filter, limits, audit) already existed in the model and the example config. `topic_filter.rules_path` replaces the bundled lists (not merged).
+- `MCP_TOOLS_SPEC` (compose variable, empty by default) selects the tool spec file inside the mcp-siebel container; `make e2e-stack` sets it to `/specs/tool_specs.e2e.json`.
+- Stack users/roles (example realm): cable = reader, ccheng = reader + writer, mnash = reader + admin. mock accounts: CABLE 12, CCHENG 3, MNASH 7.
+- llm-mock scripted prompts used by the stack tests: "how many accounts…", "list/show … accounts", "create an account" (calls `create_record` only if the tool was offered — otherwise says it cannot).
+
+## Next work package
+- WP7 — Customer IdP: `customer-idp` profile, `docs/keycloak-integration.md` completed (verification and troubleshooting validated against the example realm), `docs/harness/deploy-poc.md` (PLAN.md sections 7.2, 7.4, 13).
+- Inputs it relies on from this WP: nothing functional; the K9 roles (`siebel-reader`, `siebel-writer`, `harness-admin`) and the role claim path are what the customer's realm must provide — the guide should also name `guardrails.admin_role` and the `guardrails.roles` mapping.
+- First steps: 1) verify as above; 2) read `docs/keycloak-integration.md` (written in WP0, `docs/oauth2_token_exchange.md`), `harness/deploy/compose.yaml`, `keycloak/` realm + partial-import file and `dev/generate_partial_import.py`; 3) restructure compose so the `customer-idp` profile starts no example Keycloak/Postgres/setup and nothing depends on them (`depends_on: keycloak` on `mcp-siebel`, `siebel-mock`, `harness`, `llm-mock`?), issuer/client IDs/secrets/CA chain from `.env`; 4) validate by running the stack with the example Keycloak treated as "external" through the profile (done-when) and walk the guide's verification steps against it (decode tokens, exchange with curl, introspect as K4, `get_signed_in_user`); 5) complete the guide (verification, troubleshooting incl. the K4 introspection switch and the `sub`/`basic` scope findings from WP2b) and write `docs/harness/deploy-poc.md` (poc profile with ACME/DOMAIN, customer-idp, real-siebel checklists).
+- Watch out for: the `poc` profile (Let's Encrypt) cannot be run locally — document, do not claim verified; no secrets or customer data in files; `make e2e-stack` leaves mcp-siebel on the write-enabled spec until the next `make up`; compose `up -d` does not rebuild images (`--build`); Keycloak 26.8.3 findings in DECISIONS.md (WP2b) must be reflected in the guide; the example realm's `eval-direct` client must stay absent from the partial-import file.

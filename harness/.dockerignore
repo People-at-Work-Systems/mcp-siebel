@@ -1,0 +1,12 @@
+# Build context of deploy/Dockerfile.harness is harness/ — keep local state,
+# secrets and build output out of it.
+**/__pycache__
+**/*.pyc
+backend/.venv
+backend/**/*.db*
+frontend/node_modules
+frontend/.next
+frontend/out
+frontend/tsconfig.tsbuildinfo
+deploy/.env
+deploy/certs

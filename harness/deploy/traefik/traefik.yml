@@ -1,0 +1,54 @@
+# Traefik static configuration (harness stack — PLAN.md section 6.1).
+# Dynamic configuration lives in ./dynamic/. The ACME resolver is declared
+# here; locally no router uses it (nothing contacts Let's Encrypt unless the
+# public router asks for it — see docs/harness/deploy-poc.md, section 3; that
+# variant is a documented checklist, not a compose profile).
+
+global:
+  sendAnonymousUsage: false
+
+log:
+  level: INFO
+
+entryPoints:
+  web:
+    address: ":80"
+    # HTTP → HTTPS on every route (no plaintext through the edge).
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":443"
+  # The internal entrypoint: published only inside the compose network (never
+  # mapped to the host), so the Siebel mock is reachable from the stack's
+  # containers (https://siebel.localhost:8444) but not from the outside.
+  internal:
+    address: ":8444"
+  # Internal entrypoint for Traefik's own healthcheck (never published).
+  traefik:
+    address: ":8082"
+
+ping:
+  entryPoint: traefik
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+# Let's Encrypt for the `poc` profile. The email is passed in via the compose
+# command line (${ACME_EMAIL}); an unused resolver is inert — no account is
+# created unless a router actually requests a certificate.
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      storage: /letsencrypt/acme.json
+      httpChallenge:
+        entryPoint: web
+
+api:
+  dashboard: false
+  insecure: false
